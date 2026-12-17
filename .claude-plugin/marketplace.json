@@ -28,17 +28,6 @@
         "wallpaper",
         "ascii"
       ]
-    },
-    {
-      "name": "activity-grid",
-      "source": "./plugins/activity-grid",
-      "description": "A year of your Claude Code use as a grid of days, like a contribution graph, above the prompt in a new chat",
-      "category": "productivity",
-      "tags": [
-        "activity",
-        "usage",
-        "heatmap"
-      ]
     }
   ]
 }
