@@ -19,15 +19,14 @@
       ]
     },
     {
-      "name": "clawd-spark",
-      "source": "./plugins/clawd-spark",
-      "description": "The Clawd live wallpaper, drawn through the app's own looks: works where the extension no longer loads",
+      "name": "ascii-wallpapers",
+      "source": "./plugins/ascii-wallpapers",
+      "description": "The live wallpapers, drawn through the app's own looks and picked with /themes: works where the extension no longer loads",
       "category": "appearance",
       "tags": [
         "themes",
         "wallpaper",
-        "ascii",
-        "clawd"
+        "ascii"
       ]
     }
   ]
