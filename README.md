@@ -1,189 +1,99 @@
-# Claude Desktop Themes
+# ASCII Wallpapers für Claude
 
-Themes for Claude Desktop, applied live. Pick one from a strip above the prompt with `/themes`.
+Animierte Hintergründe aus Zeichen-Kacheln für die Claude-App: ein drehender Funke mit Clawd, ein Mondhimmel,
+ein Koi-Teich, Laternen auf einem Fluss und acht weitere. Ausgewählt werden sie in einer Leiste direkt über dem
+Eingabefeld.
 
-> **A fork.** This is [0toshigami/claude-desktop-themes](https://github.com/0toshigami/claude-desktop-themes)
-> 0.8.0 (MIT, Copyright (c) 2026 0toshigami) with changes for Windows; see [What this fork changes](#what-this-fork-changes).
-
-> **Does not work on current Claude Desktop for Windows.** Checked on the Windows package `Claude_19.28495.1.0`:
-> that version no longer reads `REACT_PROFILE` and no longer loads an extension from the React DevTools slot, so
-> the extension is never loaded and no theme shows. The only extensions it loads are ones from its own allowlist,
-> verified against the Chrome Web Store, for its built-in browser. Nothing in this mod can change that;
-> `/themes-doctor` reports the same. On such a version, press **Remove extension** in `/themes` to take the files and
-> the `REACT_PROFILE` variable off the computer again.
-
-> **What does work there: `ascii-wallpapers`.** This repository holds a second plugin,
-> [plugins/ascii-wallpapers](plugins/ascii-wallpapers), which draws all twelve live wallpapers through the app's own
-> looks, with no extension, no `REACT_PROFILE` and no restart, and picks them from a strip with `/themes`. Install
-> it with `/plugin install ascii-wallpapers --marketplace Iroxle/claude-desktop-themes`, after uninstalling
-> `themes-for-claude`. It holds the live wallpapers, not the five color themes or the make-theme skill.
-
-## Live ASCII wallpapers
-
-An animated scene, drawn in characters, moves behind the chat. You can set its motion (smooth or cell by cell), its
-speed, its cell size and a backdrop behind the chat that keeps the text easy to read.
+Das Plugin braucht keine Browser-Erweiterung, keine Umgebungsvariable und keinen Neustart. Jeder Hintergrund ist
+ein Look, den die App selbst zeichnet.
 
 | | | |
 |:-:|:-:|:-:|
-| <img src="docs/moonlit.gif" alt="Moonlit"><br>**Moonlit** | <img src="docs/clawd.gif" alt="Clawd"><br>**Clawd** | <img src="docs/cloud-drift.gif" alt="Cloud Drift"><br>**Cloud Drift** |
-| <img src="docs/honu-lagoon.gif" alt="Honu Lagoon"><br>**Honu Lagoon** | <img src="docs/koi-pond.gif" alt="Koi Pond"><br>**Koi Pond** | <img src="docs/jellyfish.gif" alt="Jellyfish"><br>**Jellyfish** |
-| <img src="docs/lantern-night.gif" alt="Lantern Night"><br>**Lantern Night** | <img src="docs/fireflies.gif" alt="Fireflies"><br>**Fireflies** | <img src="docs/neon-rain.gif" alt="Neon Rain"><br>**Neon Rain** |
-| <img src="docs/sakura-dusk.gif" alt="Sakura Dusk"><br>**Sakura Dusk** | <img src="docs/snow-cabin.gif" alt="Snow Cabin"><br>**Snow Cabin** | <img src="docs/star-voyage.gif" alt="Star Voyage"><br>**Star Voyage** |
+| <img src="docs/wallpapers/clawd.gif" alt="Clawd"><br>**Clawd** | <img src="docs/wallpapers/moonlit.gif" alt="Moonlit"><br>**Moonlit** | <img src="docs/wallpapers/cloud-drift.gif" alt="Cloud Drift"><br>**Cloud Drift** |
+| <img src="docs/wallpapers/honu-lagoon.gif" alt="Honu Lagoon"><br>**Honu Lagoon** | <img src="docs/wallpapers/koi-pond.gif" alt="Koi Pond"><br>**Koi Pond** | <img src="docs/wallpapers/jellyfish.gif" alt="Jellyfish"><br>**Jellyfish** |
+| <img src="docs/wallpapers/lantern-night.gif" alt="Lantern Night"><br>**Lantern Night** | <img src="docs/wallpapers/fireflies.gif" alt="Fireflies"><br>**Fireflies** | <img src="docs/wallpapers/neon-rain.gif" alt="Neon Rain"><br>**Neon Rain** |
+| <img src="docs/wallpapers/sakura-dusk.gif" alt="Sakura Dusk"><br>**Sakura Dusk** | <img src="docs/wallpapers/snow-cabin.gif" alt="Snow Cabin"><br>**Snow Cabin** | <img src="docs/wallpapers/star-voyage.gif" alt="Star Voyage"><br>**Star Voyage** |
 
-## Color themes
+Die Vorschauen sind aus den Szenen dieses Plugins in einem Browser aufgenommen.
 
-Each theme changes colors, fonts, corner shapes and shadows. Some react to tool calls: a glow while a tool runs, a
-shake on an error.
+## Installieren
 
-| | | | | |
-|:-:|:-:|:-:|:-:|:-:|
-| <img src="docs/sunset-cloud.svg" width="160" alt="Sunset Cloud"><br>**Sunset Cloud** | <img src="docs/sakura.svg" width="160" alt="Sakura"><br>**Sakura** | <img src="docs/terminal.svg" width="160" alt="Terminal"><br>**Terminal** | <img src="docs/night-sea.svg" width="160" alt="Night Sea"><br>**Night Sea** | <img src="docs/old-paper.svg" width="160" alt="Old Paper"><br>**Old Paper** |
+In Claude Desktop: **Einstellungen → Plugins → Add → Add marketplace**, dort
+`https://github.com/Iroxle/claude-desktop-themes.git` eintragen und **ascii-wallpapers** installieren.
 
-## Make your own
-
-Ask Claude to "make me a theme", with a text idea, a picture, or both. The `make-theme` skill asks which kind you
-want, drafts it as an Artifact for you to approve, and then builds it.
-
-[![Claude making a new theme with the make-theme skill](https://github.com/user-attachments/assets/668ee6a8-9e08-4b3f-a2a5-7bc93b44cedc)](https://github.com/user-attachments/assets/668ee6a8-9e08-4b3f-a2a5-7bc93b44cedc)
-
-## Before you install
-
-The mod works in the Claude Desktop app's Code tab.
-
-> **Unofficial.** This mod is built on the mods, extensions and other parts that Claude Desktop already has. It is
-> not a supported theming feature, so a future update of Claude Desktop can break it.
->
-> **Windows and macOS.** Linux is not done yet. Help from the community is welcome: issues and pull requests for it.
-
-This is a community mod. It is not made or endorsed by Anthropic. Claude, Claude Desktop, Claude Code and Clawd
-belong to Anthropic.
-
-## Install
-
-If the original plugin is installed, uninstall it first (see [Uninstall](#uninstall)): both answer `/themes`.
-
-In Claude Desktop: open **Settings → Plugins**, press **Add → Add marketplace**, enter
-`https://github.com/Iroxle/claude-desktop-themes.git`, then install **themes-for-claude** from it.
-
-Or, at the prompt of a Claude Code terminal session:
-
-```
-/plugin install themes-for-claude --marketplace Iroxle/claude-desktop-themes
-```
-
-Answer `y` to add the marketplace, then pick a scope.
-
-From a shell:
+Oder in einem Terminal:
 
 ```bash
-claude plugin install themes-for-claude --marketplace Iroxle/claude-desktop-themes
+claude plugin install ascii-wallpapers --marketplace Iroxle/claude-desktop-themes
 ```
 
-While this repository is private, the computer has to be signed in to GitHub for git (for example with
-`gh auth login`), or the marketplace cannot be fetched.
+Solange dieses Repository privat ist, muss der Rechner für git bei GitHub angemeldet sein, zum Beispiel mit
+`gh auth login`.
 
-## First use
+## Benutzen
 
-1. If `/themes` does not show in the command list (often only `/make-theme` shows just after the install), type
-   `/reload-plugins` and then `/reload-skills`.
-2. In a Claude Code session in Claude Desktop, type `/themes`. The theme strip opens above the prompt.
-   `/themes` works only inside a session. On the start page of **+ New**, typing `/themes` only starts a new
-   session; type `/themes` again in that session to open the strip.
-3. The first time, the strip shows only an **Install extension** button. Press it. It copies the extension that
-   paints the themes into Claude Desktop's `extensions` folder and sets `REACT_PROFILE=1`, which makes Claude Desktop
-   load it:
-   - Windows: the folder is `%APPDATA%\Claude\extensions`, or `%LOCALAPPDATA%\Claude-Data\<id>\extensions` on
-     newer installs. The variable is set for your Windows account.
-   - macOS: the folder is `~/Library/Application Support/Claude/extensions`. The variable is set with
-     `launchctl setenv`, and a LaunchAgent (`~/Library/LaunchAgents/com.github.0toshigami.themes-for-claude.plist`)
-     sets it again at each login.
-4. Quit Claude Desktop fully (Windows: also from the system tray; macOS: Cmd+Q) and open it again.
-5. Type `/themes` again and press a theme's name to put it on. Press **Claude** to go back to Claude's own colors.
+- **`/themes`** öffnet die Auswahl über dem Eingabefeld. Ein Klick auf ein Bild oder einen Namen wechselt den
+  Hintergrund; er blendet in knapp einer Sekunde ein.
+- **Abdunklung** legt die Seitenfarbe über die Szene, damit der Text gut lesbar bleibt. Einstellbar von aus bis
+  60 %, voreingestellt sind 30 %.
+- **Kein Hintergrund** stellt das normale Aussehen der App wieder her.
+- Die Auswahl wird gespeichert und gilt auch in späteren Sitzungen.
 
-## No theme showing?
+Jeder Hintergrund bringt eine passende Farbpalette für die App mit.
 
-Type `/themes-doctor`. It changes nothing and lists what it finds on this computer: each folder Claude Desktop may
-keep its data in, whether the extension is in it, which theme was written there, whether `REACT_PROFILE=1` is set
-for your account and reached this session, and where Claude is running from. Its last line says what to do.
+## Wie es funktioniert
 
-## What this fork changes
+Die App nimmt als Hintergrund kein Programm an, nur ein SVG-Bild. Die Szenen sind aber ursprünglich Programme, die
+dreißigmal pro Sekunde jede Kachel neu ausrechnen. Der Übersetzer in
+[`plugins/ascii-wallpapers/tools/bake.mjs`](plugins/ascii-wallpapers/tools/bake.mjs) schließt diese Lücke:
 
-- **Every data folder on Windows.** Claude Desktop keeps its data in `%APPDATA%\Claude`, in
-  `%LOCALAPPDATA%\Claude-Data\<id>`, or, for a Store or MSIX install, under
-  `%LOCALAPPDATA%\Packages\<package>\LocalCache`. The original picked one of the first two and could pick a folder
-  Claude Desktop does not read, which leaves `/themes` looking ready while nothing is painted. The fork installs the
-  extension into every folder Claude Desktop has used, writes the chosen theme to each, and removes it from each.
-- **A folder that comes later.** If an update moves Claude Desktop's data, `/themes` copies the extension into the
-  new folder.
-- **`/themes-doctor`**, above.
-- **Tests that run on any system**, with the Windows ones no longer needing Windows.
+1. Er führt eine Szene zwei Minuten lang aus.
+2. Er misst, wie sich jedes Teil darin bewegt: eine Wolke, die durchs Bild zieht und wieder von vorn kommt, ein
+   Glühwürmchen, das hin- und herschwingt, ein Stern, der blinkt, ein Fisch, der seine Gestalt wechselt.
+3. Er schreibt ein SVG, in dem CSS genau diese Bewegungen abspielt.
 
-Not changed: how the themes are painted. The extension still sits in the React DevTools slot, which Claude Desktop
-loads when `REACT_PROFILE=1`. If a version of Claude Desktop stops loading that slot, no theme shows, and
-`/themes-doctor` says so.
+Die Clawd-Szene ist von Hand gebaut
+([`tools/clawd.mjs`](plugins/ascii-wallpapers/tools/clawd.mjs)): Ihre elf Strahlen schwellen nacheinander an und
+ab, sodass sich das Bild nach einem Elftel einer Umdrehung wiederholt und jede Kachel nur ihre An- und Aus-Zeiten
+innerhalb von vierzehn Sekunden braucht.
 
-## Your own themes
-
-- **Simple themes** go into `%USERPROFILE%\.claude\themes-for-claude\` (macOS: `~/.claude/themes-for-claude/`) as
-  `<id>.json`, with an optional `<id>.css`.
-  They show in the strip's "Yours" tab, and an update of the mod does not remove them.
-- **Live wallpapers** go into the same folder: `<id>.json` with `"wallpaper": "<id>"`, and the scene as `<id>.js`.
-  Pick it in `/themes` and it shows at once, with no restart.
-
-## Uninstall
-
-Uninstalling the plugin removes only its commands. The extension in Claude Desktop's `extensions` folder stays, so
-remove it first:
-
-1. Type `/themes` and press **Remove extension** at the bottom of the strip, then **Remove**. It takes the mod's files and entries out of
-   `fmkadmapgofadopljbjfkapdkoienihi` in the `extensions` folder of each of Claude Desktop's data folders. If no other mod uses that folder, it
-   also removes the folder and the `REACT_PROFILE` variable (on macOS, the LaunchAgent too). If another mod uses the
-   folder, it keeps both.
-2. Restart Claude Desktop.
-3. Uninstall the plugin: in **Settings → Plugins**, or with `claude plugin uninstall themes-for-claude`.
-4. Optional: remove the marketplace too, which deletes its copy in `%USERPROFILE%\.claude\plugins\marketplaces`. Use
-   **Settings → Plugins → Add → Manage marketplaces**, or `claude plugin marketplace remove iroxle-desktop-themes`
-   (`claude-desktop-themes` for the original's).
-
-Your own themes in `%USERPROFILE%\.claude\themes-for-claude\` (macOS: `~/.claude/themes-for-claude/`) stay. Delete
-that folder if you do not want them.
-
-If you uninstalled the plugin first, remove the extension by hand in PowerShell. The folder can hold other mods
-too, so this deletes the folder and the variable only when the folder holds this mod alone:
-
-```powershell
-$app = (Get-ChildItem "$env:LOCALAPPDATA\Claude-Data\*\Local State" -ErrorAction SilentlyContinue | Select-Object -First 1).DirectoryName
-if (-not $app) { $app = "$env:APPDATA\Claude" }
-$d = "$app\extensions\fmkadmapgofadopljbjfkapdkoienihi"
-if (((Get-Content "$d\manifest.json" -Raw | ConvertFrom-Json).content_scripts.js -join ',') -eq 'theme.js') {
-  Remove-Item -Recurse $d; [Environment]::SetEnvironmentVariable('REACT_PROFILE', $null, 'User')
-} else { "Another mod shares $d. Delete only theme.js, theme.json and event.json, and their manifest entries." }
-```
-
-On macOS, in Terminal:
+Die Szenen neu erzeugen:
 
 ```bash
-d="$HOME/Library/Application Support/Claude/extensions/fmkadmapgofadopljbjfkapdkoienihi"
-js() { plutil -extract "$1" raw -o - "$d/manifest.json" 2>/dev/null; }
-if [ "$(js content_scripts)/$(js content_scripts.0.js)/$(js content_scripts.0.js.0)" = "1/1/theme.js" ]; then
-  rm -rf "$d"; launchctl unsetenv REACT_PROFILE
-  rm -f ~/Library/LaunchAgents/com.github.0toshigami.themes-for-claude.plist
-else echo "Another mod shares $d. Delete only theme.js, theme.json and event.json, and their manifest entries."; fi
+node plugins/ascii-wallpapers/tools/bake.mjs
 ```
 
-## Safety
+```bash
+node plugins/ascii-wallpapers/tools/clawd.mjs
+```
 
-A theme's stylesheet goes on your logged-in Claude page, so the extension refuses any stylesheet that loads something
-from outside it: no `@import`, and no `url()` except `data:`. A theme's `.json` and `.css` are data only.
+## Grenzen
 
-A live wallpaper's scene (`<id>.js`) is code, and it runs on your logged-in Claude page. Keep only scene files that
-you made or that you trust, the same as any other code you run.
+- **Der Balken am Eingabefeld** gehört der App und lässt sich unter Windows nicht durchsichtig schalten. Jede
+  Szene läuft deshalb unten weich in genau seine Farbe aus, sodass Balken und Bild wie eine Fläche wirken.
+- **Die Zeichen auf den Kacheln** stehen still.
+- **Zufällige Ereignisse** wie Sternschnuppen wiederholen sich in einer Schleife von unter einer Minute.
+- **Figuren mit vielen Einzelbildern**, etwa ein Koi, der sich beim Schwimmen dreht, zeigen acht davon.
+- Das Plugin läuft in der Desktop- und der Mobil-App, nicht im Terminal.
 
-## Thanks
+## Was sonst im Repository liegt
 
-Thanks to [@handsher_NGU](https://x.com/handsher_NGU/status/2115618341675319417/video/1), whose post gave the idea
-for this mod.
+Im Wurzelverzeichnis liegt `themes-for-claude`, das Plugin, von dem dieses Projekt ausgeht. Es zeichnet die Themes
+über eine Erweiterung, die Claude Desktop laden muss. Aktuelle Versionen von Claude Desktop für Windows (geprüft:
+`Claude_19.28495.1.0`) laden sie nicht mehr, dort zeigt es also nichts an. Der Befehl `/themes-doctor` des Plugins
+sagt, woran es auf einem Rechner liegt, und **Remove extension** in dessen Leiste räumt die Erweiterung wieder ab.
+Beide Plugins hören auf `/themes`; installiert sein sollte nur eines.
 
-## License
+Der Übersetzer liest die Szenen aus `extension/src/scenes`.
 
-MIT. Copyright (c) 2026 0toshigami; the fork's changes are under the same license.
+## Herkunft und Lizenz
+
+Die zwölf Szenen, ihre Namen und ihre Farben stammen aus
+[claude-desktop-themes](https://github.com/0toshigami/claude-desktop-themes) von 0toshigami (MIT-Lizenz,
+Copyright (c) 2026 0toshigami). Von dort kommt auch das Plugin im Wurzelverzeichnis.
+
+Neu in diesem Repository sind das Plugin `ascii-wallpapers` mit dem Übersetzer, der die Szenen für den eigenen
+Hintergrund der App aufbereitet, die Auswahl-Leiste, die neu gebaute Clawd-Szene und die Vorschaubilder oben.
+
+Alles steht unter der MIT-Lizenz, siehe [LICENSE](LICENSE). Dies ist ein Community-Projekt, nicht von Anthropic
+erstellt oder unterstützt. Claude und Clawd gehören Anthropic.
