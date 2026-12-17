@@ -192,7 +192,7 @@ export const thumbOf = (theme, cells) => {
       }
     out += `<path fill="${color}"${+a < 1 ? ` opacity="${a}"` : ''} d="${d}"/>`
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="90" viewBox="0 0 ${COLS * 2} ${ROWS * 2}"><defs>${sky(theme.sky, `sky-${theme.id}`)}</defs><rect width="${COLS * 2}" height="${ROWS * 2}" fill="url(#sky-${theme.id})"/>${out}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="90" viewBox="0 0 ${COLS * 2} ${ROWS * 2}"><defs>${sky(theme.sky, `sky-${theme.id}`)}<clipPath id="round-${theme.id}"><rect width="${COLS * 2}" height="${ROWS * 2}" rx="9"/></clipPath></defs><g clip-path="url(#round-${theme.id})"><rect width="${COLS * 2}" height="${ROWS * 2}" fill="url(#sky-${theme.id})"/>${out}</g></svg>`
 }
 
 // ── one scene ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -488,6 +488,7 @@ export const bake = id => {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">
 <style>
 text{font-family:monospace;font-weight:bold;font-size:13px;text-anchor:middle;dominant-baseline:central}
+.veil{animation:veil .9s ease-out}@keyframes veil{from{opacity:1}}
 ${rules.join('\n')}
 </style>
 <defs>${sky(theme.sky)}${theme.bands ? bands(theme.bands) : ''}${glowDefs}${ink.defs()}
@@ -495,7 +496,7 @@ ${rules.join('\n')}
 <rect width="${W}" height="${H}" fill="url(#sky)"/>${theme.bands ? `<rect width="${W}" height="${H}" fill="url(#bands)"/>` : ''}
 <rect width="${W}" height="${H}" fill="url(#grid)"/>
 ${body}
-<rect id="veil" width="${W}" height="${H}" fill="${theme.colors[0]}" opacity="0"/>
+<rect id="veil" class="veil" width="${W}" height="${H}" fill="${theme.colors[0]}" opacity="0"/>
 </svg>`
   if (svg.includes('\\')) throw new Error(`${id}: a backslash in the scene`)
   return { svg, thumb: thumbOf(theme, small), notes: [`${svg.length} characters`, `${still.length} still, ${swings.length} swinging, ${blinks.length} blinking cells`, `${tracks.size} sprites`, ...notes] }

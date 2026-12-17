@@ -94,6 +94,7 @@ ${delays}
 .spin{animation:spin 157.08s steps(1256) infinite}
 @keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 ${rays.map(r => r.css).join('\n')}
+.veil{animation:veil .9s ease-out}@keyframes veil{from{opacity:1}}
 .walk{animation:walk 18s linear infinite alternate}
 @keyframes walk{from{transform:translate(${WALK_FROM}px,${WALK_Y}px)}to{transform:translate(${WALK_TO}px,${WALK_Y}px)}}
 .la{animation:la .5s steps(1) infinite}.lb{animation:lb .5s steps(1) infinite}
@@ -137,7 +138,7 @@ ${rays.map(r => r.css).join('\n')}
 ${glints}
 ${embers}
 <g class="walk" transform="translate(${n((WALK_FROM + WALK_TO) / 2)} ${WALK_Y})" opacity="0.95">${clawd}</g>
-<rect id="veil" width="${W}" height="${H}" fill="#1f1714" opacity="0"/>
+<rect id="veil" class="veil" width="${W}" height="${H}" fill="#1f1714" opacity="0"/>
 </svg>`
 if (svg.includes('\\')) throw new Error('a backslash in the scene')
 // the small picture: the spark as it stands at the start, and Clawd
