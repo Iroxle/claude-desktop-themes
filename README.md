@@ -37,10 +37,12 @@ While this repository is private, the computer has to be signed in to GitHub for
   fades in over about a second.
 - **Dimming** lays the page color over the scene so the text stays easy to read. It goes from off to 60% and
   starts at 30%.
+- **Messages** dresses the conversation to the wallpaper: what you write in a bubble tinted with its accent color,
+  replies on a card of its page color, headings in its accent. Set it to "Plain" for the app's own messages.
 - **No wallpaper** brings back the app's own look.
 - Your choice is saved and applies to later sessions too.
 
-Each wallpaper brings a matching color palette for the app.
+Each wallpaper brings a matching color palette for the app, so the sidebar, buttons and menus follow it too.
 
 ## How it works
 

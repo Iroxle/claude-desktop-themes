@@ -1,6 +1,6 @@
 {
   "name": "ascii-wallpapers",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Live wallpapers of character tiles behind the conversation in the Claude app, picked from a strip above the prompt with /themes. Drawn through the app's own looks, with no extension.",
   "author": {
     "name": "Iroxle",

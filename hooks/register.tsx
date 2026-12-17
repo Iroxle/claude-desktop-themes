@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, ThemeSetArgs } from 'claude-code'
+import type { EngineInterface, Register, ThemeSetArgs, ThemeStyle } from 'claude-code'
 
 import { makeColors } from './make-colors.js'
 import { THEMES } from './themes'
@@ -11,14 +11,19 @@ const current = atom({ plugin: 'ascii-wallpapers', key: 'current' } as const, 'o
 const veil = atom({ plugin: 'ascii-wallpapers', key: 'veil' } as const, 0.3)
 const VEILS = [0, 0.15, 0.3, 0.45, 0.6]
 const isStripOpen = atom({ plugin: 'ascii-wallpapers', key: 'isStripOpen' } as const, false)
+// whether the conversation's own rows are dressed to the wallpaper too: messages as cards, headings in its accent
+const isDressed = atom({ plugin: 'ascii-wallpapers', key: 'isDressed' } as const, true)
 const FIRST = 'clawd'
 
-const mix = (a: string, b: string, k: number) =>
-  '#' + [1, 3, 5].map(i => {
+type Hex = `#${string}`
+// (a wallpaper's colors are six-digit hex, which the generated list types as plain text)
+const hex = (color: string) => color as Hex
+const mix = (a: string, b: string, k: number): Hex =>
+  `#${[1, 3, 5].map(i => {
     const x = parseInt(a.slice(i, i + 2), 16), y = parseInt(b.slice(i, i + 2), 16)
 
     return Math.round(x + (y - x) * k).toString(16).padStart(2, '0')
-  }).join('')
+  }).join('')}`
 
 // A wallpaper's palette, from its page, text and accent colors. One that the app would not paint is left out,
 // so the scene still shows over the app's own colors. The first surface color is the wallpaper's `dock`: the app
@@ -44,6 +49,37 @@ const paletteOf = (t: Wallpaper) => {
   }
 }
 
+// The conversation dressed to a wallpaper: what the person writes in a bubble tinted with its accent, a reply on a
+// card of its page color (nearly solid, so the words stay easy to read over the scene), tool rows on its surface
+// color, and headings in its accent.
+const styleOf = (t: Wallpaper): ThemeStyle => {
+  const [page, text, accent] = [hex(t.colors[0]), hex(t.colors[1]), hex(t.colors[2])]
+
+  return {
+    Heading: { color: accent, fontWeight: 'semibold' },
+    UserMessage: {
+      color: text,
+      backgroundColor: mix(page, accent, 0.24),
+      borderColor: mix(page, accent, 0.6),
+      borderWidth: 1,
+      radius: 16,
+      paddingX: 14,
+      paddingY: 10,
+      shadow: { y: 4, blur: 14, color: '#00000059' },
+    },
+    AssistantMessage: {
+      color: text,
+      backgroundColor: `${page}e0`,
+      borderColor: `${accent}40`,
+      borderWidth: 1,
+      radius: 12,
+      paddingX: 14,
+      paddingY: 10,
+    },
+    ToolUse: { color: mix(text, page, 0.2), backgroundColor: `${hex(t.dock)}e0`, radius: 8, paddingX: 8 },
+  }
+}
+
 // The scenes go without glass. On the Windows app, glass over a scene hid the whole scene behind its tint, and so
 // did glass with no tint and no blur: the bar that holds the prompt box therefore stays as the app paints it.
 const wear = async ($: EngineInterface, id: string) => {
@@ -58,7 +94,10 @@ const wear = async ($: EngineInterface, id: string) => {
   if (colors !== undefined) {
     look.colors = colors
   }
-  const set = await $.theme.set(look)
+  // (a build that takes no `style` throws on it: the look is then set without)
+  const set = (await read($, isDressed))
+    ? await $.theme.set({ ...look, style: styleOf(t) }).catch(() => $.theme.set(look))
+    : await $.theme.set(look)
 
   if (!set.isDrawn) {
     $.ui.status(set.reason)
@@ -78,6 +117,16 @@ const pick = async ($: EngineInterface, id: string) => {
   }
   await wear($, id)
   $.ui.toast(`Wallpaper: ${THEMES.find(t => t.id === id)?.name ?? id}`)
+}
+
+const dress = async ($: EngineInterface, value: boolean) => {
+  await update($, isDressed, () => value)
+  await $.store.set('isDressed', value)
+  const id = await read($, current)
+
+  if (id !== 'off') {
+    await wear($, id)
+  }
 }
 
 const shade = async ($: EngineInterface, value: number) => {
@@ -106,6 +155,10 @@ export const register: Register = on => {
 
     if (typeof savedVeil === 'number' && VEILS.includes(savedVeil)) {
       await update($, veil, () => savedVeil)
+    }
+
+    if ((await $.store.get('isDressed').catch(() => undefined)) === false) {
+      await update($, isDressed, () => false)
     }
 
     if (id !== 'off') {
@@ -151,6 +204,7 @@ export const register: Register = on => {
     const Svg = 'Svg' in els ? els.Svg : undefined
     const now = await read($, current)
     const strength = await read($, veil)
+    const dressed = await read($, isDressed)
     const worn = THEMES.find(t => t.id === now)
     // a tile is one button around its picture and its name, so a press anywhere on it picks the wallpaper
     const card = (id: string, name: string, picture: string) => (
@@ -184,6 +238,13 @@ export const register: Register = on => {
               value={String(strength)}
               options={VEILS.map(v => ({ value: String(v), label: v === 0 ? 'Off' : `${Math.round(v * 100)}%` }))}
               onSelect={v => shade($, Number(v))}
+            />
+            <Select
+              key="dress"
+              label="Messages"
+              value={dressed ? 'cards' : 'plain'}
+              options={[{ value: 'cards', label: 'Themed cards' }, { value: 'plain', label: 'Plain' }]}
+              onSelect={v => dress($, v === 'cards')}
             />
             <Button key="close" role="dismiss" label="Close" onPress={() => update($, isStripOpen, () => false)} />
           </Box>

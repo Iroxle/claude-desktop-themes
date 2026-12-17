@@ -42,6 +42,11 @@ test('the strip opens with /themes, wears the wallpaper picked and keeps the cho
   expect(kept.get('current')).toBe('moonlit')
   await ui.select({ key: 'veil', value: '0.45' })
   expect(kept.get('veil')).toBe(0.45)
+  // the conversation is dressed to the wallpaper, until the person asks for plain messages
+  expect(JSON.stringify(looks.at(-1))).toContain('"AssistantMessage":{"color":"#dbe2f5","backgroundColor":"#0d1530e0"')
+  await ui.select({ key: 'dress', value: 'plain' })
+  expect(JSON.stringify(looks.at(-1))).not.toContain('"style"')
+  expect(kept.get('isDressed')).toBe(false)
   await ui.press({ key: 'use-off' })
   expect(kept.get('current')).toBe('off')
   await ui.press({ key: 'close' })
