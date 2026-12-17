@@ -47,6 +47,12 @@ test('the strip opens with /themes, wears the wallpaper picked and keeps the cho
   await ui.select({ key: 'dress', value: 'plain' })
   expect(JSON.stringify(looks.at(-1))).not.toContain('"style"')
   expect(kept.get('isDressed')).toBe(false)
+  // see-through makes the panel grays carry an alpha; solid takes it back
+  await ui.select({ key: 'panels', value: 'clear' })
+  expect(JSON.stringify(looks.at(-1))).toMatch(/"gray-50":"#[0-9a-f]{6}c0"/)
+  expect(kept.get('isSeeThrough')).toBe(true)
+  await ui.select({ key: 'panels', value: 'solid' })
+  expect(JSON.stringify(looks.at(-1))).not.toMatch(/"gray-50":"#[0-9a-f]{6}c0"/)
   await ui.press({ key: 'use-off' })
   expect(kept.get('current')).toBe('off')
   await ui.press({ key: 'close' })

@@ -13,6 +13,12 @@ const VEILS = [0, 0.15, 0.3, 0.45, 0.6]
 const isStripOpen = atom({ plugin: 'ascii-wallpapers', key: 'isStripOpen' } as const, false)
 // whether the conversation's own rows are dressed to the wallpaper too: messages as cards, headings in its accent
 const isDressed = atom({ plugin: 'ascii-wallpapers', key: 'isDressed' } as const, true)
+// whether the app's raised surfaces (the left sidebar among them) are made see-through, so the scene shows under
+// them. Off by default: the app's glass hid whole scenes on some builds, and this asks the same of the app a
+// different way, so the person turns it on and keeps it only if it works for them.
+const isSeeThrough = atom({ plugin: 'ascii-wallpapers', key: 'isSeeThrough' } as const, false)
+// the surface grays the app paints its panels and sidebar with; gray-0 is the page, which already shows the scene
+const PANEL_GRAYS = ['gray-10', 'gray-20', 'gray-30', 'gray-40', 'gray-50', 'gray-60', 'gray-70', 'gray-80', 'gray-90', 'gray-100', 'gray-150', 'gray-200']
 const FIRST = 'clawd'
 
 type Hex = `#${string}`
@@ -92,6 +98,20 @@ const wear = async ($: EngineInterface, id: string) => {
   const colors = paletteOf(t)
 
   if (colors !== undefined) {
+    if (await read($, isSeeThrough)) {
+      // make the sidebar and the other raised panels about three-quarters opaque, so the scene shows under them
+      const dark = colors.inputs.dark
+
+      if (dark !== undefined) {
+        for (const token of PANEL_GRAYS) {
+          const value = dark[token]
+
+          if (typeof value === 'string' && value.length === 7) {
+            dark[token] = `${value}c0` as `#${string}`
+          }
+        }
+      }
+    }
     look.colors = colors
   }
   // (a build that takes no `style` throws on it: the look is then set without)
@@ -129,6 +149,16 @@ const dress = async ($: EngineInterface, value: boolean) => {
   }
 }
 
+const seeThrough = async ($: EngineInterface, value: boolean) => {
+  await update($, isSeeThrough, () => value)
+  await $.store.set('isSeeThrough', value)
+  const id = await read($, current)
+
+  if (id !== 'off') {
+    await wear($, id)
+  }
+}
+
 const shade = async ($: EngineInterface, value: number) => {
   await update($, veil, () => value)
   await $.store.set('veil', value)
@@ -159,6 +189,10 @@ export const register: Register = on => {
 
     if ((await $.store.get('isDressed').catch(() => undefined)) === false) {
       await update($, isDressed, () => false)
+    }
+
+    if ((await $.store.get('isSeeThrough').catch(() => undefined)) === true) {
+      await update($, isSeeThrough, () => true)
     }
 
     if (id !== 'off') {
@@ -205,6 +239,7 @@ export const register: Register = on => {
     const now = await read($, current)
     const strength = await read($, veil)
     const dressed = await read($, isDressed)
+    const clear = await read($, isSeeThrough)
     const worn = THEMES.find(t => t.id === now)
     // a tile is one button around its picture and its name, so a press anywhere on it picks the wallpaper
     const card = (id: string, name: string, picture: string) => (
@@ -245,6 +280,13 @@ export const register: Register = on => {
               value={dressed ? 'cards' : 'plain'}
               options={[{ value: 'cards', label: 'Themed cards' }, { value: 'plain', label: 'Plain' }]}
               onSelect={v => dress($, v === 'cards')}
+            />
+            <Select
+              key="panels"
+              label="Sidebar"
+              value={clear ? 'clear' : 'solid'}
+              options={[{ value: 'solid', label: 'Solid' }, { value: 'clear', label: 'See-through (test)' }]}
+              onSelect={v => seeThrough($, v === 'clear')}
             />
             <Button key="close" role="dismiss" label="Close" onPress={() => update($, isStripOpen, () => false)} />
           </Box>

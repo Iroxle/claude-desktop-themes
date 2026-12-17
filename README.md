@@ -40,6 +40,9 @@ While this repository is private, the computer has to be signed in to GitHub for
 - **Messages** dresses the conversation to the wallpaper: what you write in a bubble tinted with its accent color,
   replies on a card of its page color, headings in its accent. Set it to "Plain" for the app's own messages.
 - **No wallpaper** brings back the app's own look.
+- **Sidebar** makes the left sidebar and the app's other raised panels see-through, so the scene shows under them.
+  It is marked as a test: it asks the app to honor a half-transparent panel color, which some builds ignore, and if
+  it hides the scene or makes text hard to read, set it back to "Solid".
 - Your choice is saved and applies to later sessions too.
 
 Each wallpaper brings a matching color palette for the app, so the sidebar, buttons and menus follow it too.
