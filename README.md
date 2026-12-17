@@ -18,6 +18,9 @@ Themes for Claude Desktop, applied live. Pick one from a strip above the prompt 
 > it with `/plugin install ascii-wallpapers --marketplace Iroxle/claude-desktop-themes`, after uninstalling
 > `themes-for-claude`. It holds the live wallpapers, not the five color themes or the make-theme skill.
 
+> **Also here: `activity-grid`**, [plugins/activity-grid](plugins/activity-grid): a year of your Claude Code use as
+> a grid of days, like a contribution graph, shown above the prompt in a new chat and with `/activity`.
+
 ## Live ASCII wallpapers
 
 An animated scene, drawn in characters, moves behind the chat. You can set its motion (smooth or cell by cell), its
