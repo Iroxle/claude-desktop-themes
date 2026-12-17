@@ -5,6 +5,13 @@ Themes for Claude Desktop, applied live. Pick one from a strip above the prompt 
 > **A fork.** This is [0toshigami/claude-desktop-themes](https://github.com/0toshigami/claude-desktop-themes)
 > 0.8.0 (MIT, Copyright (c) 2026 0toshigami) with changes for Windows; see [What this fork changes](#what-this-fork-changes).
 
+> **Does not work on current Claude Desktop for Windows.** Checked on the Windows package `Claude_19.28495.1.0`:
+> that version no longer reads `REACT_PROFILE` and no longer loads an extension from the React DevTools slot, so
+> the extension is never loaded and no theme shows. The only extensions it loads are ones from its own allowlist,
+> verified against the Chrome Web Store, for its built-in browser. Nothing in this mod can change that;
+> `/themes-doctor` reports the same. On such a version, press **Remove extension** in `/themes` to take the files and
+> the `REACT_PROFILE` variable off the computer again.
+
 [![Switching themes with /themes in Claude Desktop](https://github.com/user-attachments/assets/0942815f-1ba0-4f46-9720-844bc9de81c1)](https://github.com/user-attachments/assets/0942815f-1ba0-4f46-9720-844bc9de81c1)
 
 ## Live ASCII wallpapers
