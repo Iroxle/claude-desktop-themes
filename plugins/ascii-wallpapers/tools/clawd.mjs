@@ -21,7 +21,7 @@ const esc = ch => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;' })[ch
 const n = v => +v.toFixed(2)
 
 // The square of cells the spark can reach
-const SPAN = 28
+const SPAN = 26
 const X0 = (Math.floor(CX) - SPAN / 2) * CELL, Y0 = (Math.floor(CY) - SPAN / 2) * CELL, SIDE = SPAN * CELL
 
 // One ray, a cell wide at its foot and a third of one at its tip, drawn one unit long: scaleX gives it its length
@@ -30,14 +30,19 @@ let ray = `M0 ${-(.9 + FAT)}`
 for (let i = 1; i <= 10; i++) ray += `L${i / 10} ${n(-(.35 + FAT + .55 * (1 - i / 10) ** .7))}`
 for (let i = 10; i >= 0; i--) ray += `L${i / 10} ${n(.35 + FAT + .55 * (1 - i / 10) ** .7)}`
 ray += 'Z'
-const BEAT = n(Math.PI / 1.4) // seconds from a ray's shortest to its longest
+// Everything in the scene moves on one beat, four times a second: a ray's length, the spark's turn, Clawd's step,
+// an ember's climb. Between beats nothing changes, so the app draws the picture, filter and all, four times a
+// second and not sixty. Drawn at every frame it was heavy enough for the app to hold the whole scene still.
+const BEAT = Math.PI / 1.4 // seconds from a ray's shortest to its longest
+const TICK = BEAT / 9
+const ticks = count => `${(count * TICK).toFixed(5)}s`
 const rays = RAYS.map((len, k) => {
   const deg = n(k * 360 / 11)
   // (as sin(1.4 t + k): the stretch starts where that sine stands at t = 0)
-  const delay = n(-(((k + Math.PI / 2) / 1.4) % (2 * BEAT)))
+  const delay = `-${ticks(Math.round((((k + Math.PI / 2) / 1.4) % (2 * BEAT)) / TICK))}`
   return {
     css: `@keyframes r${k}{from{transform:rotate(${deg}deg) scaleX(${n(len - .7 + FAT)})}to{transform:rotate(${deg}deg) scaleX(${n(len + .7 + FAT)})}}`
-      + `.r${k}{animation:r${k} ${BEAT}s steps(8) ${delay}s infinite alternate}`,
+      + `.r${k}{animation:r${k} ${ticks(9)} steps(9) ${delay} infinite alternate}`,
     tag: `<path class="r${k}" d="${ray}" transform="rotate(${deg}) scale(${len} 1)"/>`,
   }
 })
@@ -81,26 +86,26 @@ for (let i = 0; i < 22; i++) {
   glints += `<text class="s d${i % 8}" x="${n(rnd() * 100)}%" y="${n(rnd() * 100)}%" opacity=".3">${esc(ch)}</text>`
 }
 const WALK_FROM = n(W * .2), WALK_TO = n(W * .9 - 9 * CELL), WALK_Y = (LAND - 8) * CELL
-const delays = Array.from({ length: 8 }, (_, i) => `.d${i}{animation-delay:-${n(i * 4.37)}s}`).join('')
+const delays = Array.from({ length: 8 }, (_, i) => `.d${i}{animation-delay:-${ticks(i * 18)}}`).join('')
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMax slice">
 <style>
 text{font-family:monospace;font-weight:bold;font-size:13px;text-anchor:middle;dominant-baseline:central}
 .k{fill:#3b1d12;opacity:.85}.o{fill:#d97757}
-.s{fill:#d97757;animation:glint 4.8s ease-in-out infinite}
-@keyframes glint{0%,100%{opacity:.15}50%{opacity:.45}}
-.m{fill:#e9a083;opacity:.5;animation:rise 36s linear infinite}
+.s{fill:#d97757;animation:glint ${ticks(9)} steps(9) infinite alternate}
+@keyframes glint{from{opacity:.15}to{opacity:.45}}
+.m{fill:#e9a083;opacity:.5;animation:rise ${ticks(144)} steps(144) infinite}
 @keyframes rise{from{y:104%}to{y:-4%}}
 ${delays}
-.halo{animation:halo 4.49s ease-in-out infinite}
-@keyframes halo{0%,100%{opacity:.25}50%{opacity:.35}}
-.spin{animation:spin 157.08s steps(1256) infinite}
+.halo{animation:halo ${ticks(9)} steps(9) infinite alternate}
+@keyframes halo{from{opacity:.25}to{opacity:.35}}
+.spin{animation:spin ${ticks(630)} steps(630) infinite}
 @keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 ${rays.map(r => r.css).join('\n')}
 .veil{animation:veil .9s ease-out}@keyframes veil{from{opacity:1}}
-.walk{animation:walk 18s linear infinite alternate}
+.walk{animation:walk ${ticks(72)} steps(72) infinite alternate}
 @keyframes walk{from{transform:translate(${WALK_FROM}px,${WALK_Y}px)}to{transform:translate(${WALK_TO}px,${WALK_Y}px)}}
-.la{animation:la .5s steps(1) infinite}.lb{animation:lb .5s steps(1) infinite}
+.la{animation:la ${ticks(2)} steps(1) infinite}.lb{animation:lb ${ticks(2)} steps(1) infinite}
 @keyframes la{0%{opacity:1}50%{opacity:0}100%{opacity:1}}
 @keyframes lb{0%{opacity:0}50%{opacity:1}100%{opacity:0}}
 </style>
