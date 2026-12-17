@@ -1,574 +1,200 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, ThemeSetArgs } from 'claude-code'
 
-import type { Theme } from '../types'
-import { assemble, sceneModule } from '../tools/assemble.mjs'
-import { THEMES, parseUserTheme, tile } from './themes'
+import { makeColors } from './make-colors.js'
+import { THEMES } from './themes'
+import type { Wallpaper } from './themes'
 
-// The React DevTools slot under Claude Desktop's userData: %APPDATA%\Claude or %LOCALAPPDATA%\Claude-Data\<id> on
-// Windows, ~/Library/Application Support/Claude on macOS. Claude Desktop loads it when REACT_PROFILE=1.
-const SLOT = ['extensions', 'fmkadmapgofadopljbjfkapdkoienihi']
-const MAC_SUPPORT = ['Library', 'Application Support']
-// macOS: what sets REACT_PROFILE=1 again at each login (launchctl setenv lasts until a restart)
-const AGENT = 'com.github.0toshigami.themes-for-claude'
-const QUIT = { windows: 'also from the tray', macos: 'Cmd+Q' } as const
-const BY_HAND = {
-  windows: 'Set the user environment variable REACT_PROFILE=1 by hand',
-  macos: 'Run launchctl setenv REACT_PROFILE 1 in Terminal',
-} as const
-const UNSET = {
-  windows: 'Delete the user environment variable REACT_PROFILE by hand',
-  macos: 'Run launchctl unsetenv REACT_PROFILE in Terminal',
-} as const
-const current = atom({ plugin: 'themes-for-claude', key: 'current' } as const, 'claude')
-// missing: no extension; restart: copied, but Claude Desktop has not loaded it yet
-type Setup = 'missing' | 'restart' | 'ready'
-const setup = atom({ plugin: 'themes-for-claude', key: 'setup' } as const, 'missing' as Setup)
-type Motion = 'smooth' | 'grid'
-type Look = { motion: Motion; speed: number; cell: number; veil: number }
-const LOOK: Look = { motion: 'grid', speed: 4, cell: 14, veil: .4 }
-const motion = atom({ plugin: 'themes-for-claude', key: 'motion' } as const, LOOK.motion)
-const MOTIONS: Record<Motion, string> = { smooth: 'Smooth', grid: 'Cell by cell' }
-const speed = atom({ plugin: 'themes-for-claude', key: 'speed' } as const, LOOK.speed)
-const SPEEDS = [1, 2, 4, 8, 16]
-const cell = atom({ plugin: 'themes-for-claude', key: 'cell' } as const, LOOK.cell)
-const CELLS: Record<number, string> = { 14: 'Small', 18: 'Medium', 22: 'Large' }
-const veil = atom({ plugin: 'themes-for-claude', key: 'veil' } as const, LOOK.veil)
-const VEILS = [0, .2, .4, .6, .8]
-const isStripOpen = atom({ plugin: 'themes-for-claude', key: 'isStripOpen' } as const, false)
-// the strip shows one kind of theme at a time
-type Tab = 'live' | 'color' | 'mine'
-const TABS: Record<Tab, string> = { live: 'Live wallpapers', color: 'Color themes', mine: 'Yours' }
-const tab = atom({ plugin: 'themes-for-claude', key: 'tab' } as const, 'live' as Tab)
-// Remove extension asks once more before it deletes anything
-const confirmRemove = atom({ plugin: 'themes-for-claude', key: 'confirmRemove' } as const, false)
+// 'off': the app's own look
+const current = atom({ plugin: 'ascii-wallpapers', key: 'current' } as const, 'off')
+// how strongly the page color lies over the scene, so the words stay easy to read
+const veil = atom({ plugin: 'ascii-wallpapers', key: 'veil' } as const, 0.3)
+const VEILS = [0, 0.15, 0.3, 0.45, 0.6]
+const isStripOpen = atom({ plugin: 'ascii-wallpapers', key: 'isStripOpen' } as const, false)
+const FIRST = 'clawd'
 
-// Paths join with the separator the base path already uses: Windows paths hold a backslash, macOS ones never do
-const join = (base: string, ...parts: string[]) => [base, ...parts].join(base.includes('\\') ? '\\' : '/')
+const mix = (a: string, b: string, k: number) =>
+  '#' + [1, 3, 5].map(i => {
+    const x = parseInt(a.slice(i, i + 2), 16), y = parseInt(b.slice(i, i + 2), 16)
 
-const subfolders = async ($: EngineInterface, dir: string) =>
-  (await $.fs.exists(dir)) ? (await $.fs.list(dir)).filter(d => d.kind !== 'file').map(d => join(dir, d.name)) : []
+    return Math.round(x + (y - x) * k).toString(16).padStart(2, '0')
+  }).join('')
 
-// Windows keeps Claude Desktop's data in one of several folders, by how it was installed: %APPDATA%\Claude,
-// %LOCALAPPDATA%\Claude-Data\<package id>, or (a Store or MSIX install) either of them under
-// %LOCALAPPDATA%\Packages\<package>\LocalCache. A folder Claude Desktop has used holds Local State, and the one
-// it wrote last is listed first. An install left over from before can hold one too, so the mod writes to each:
-// a guess at the one in use is what leaves the themes unpainted.
-const windowsData = async ($: EngineInterface, appData: string) => {
-  const local = await $.env.get('LOCALAPPDATA')
-  const dirs = [join(appData, 'Claude')]
-  if (local) {
-    dirs.push(...await subfolders($, join(local, 'Claude-Data')).catch(() => []))
-    const packages = (await subfolders($, join(local, 'Packages')).catch(() => [])).filter(d => /claude/i.test(d.slice(local.length)))
-    for (const pack of packages) {
-      dirs.push(join(pack, 'LocalCache', 'Roaming', 'Claude'))
-      dirs.push(...await subfolders($, join(pack, 'LocalCache', 'Local', 'Claude-Data')).catch(() => []))
-    }
-  }
-  const used: { dir: string; at: number }[] = []
-  for (const dir of dirs) {
-    if (!(await $.fs.exists(join(dir, 'Local State')).catch(() => false))) continue
-    const state = (await $.fs.list(dir).catch(() => [])).find(f => f.name === 'Local State')
-    used.push({ dir, at: state?.mtimeMs ?? 0 })
-  }
-  // (none: Claude Desktop has yet to write one, and %APPDATA%\Claude is where a plain install will)
-  return used.length ? used.sort((a, b) => b.at - a.at).map(u => u.dir) : [join(appData, 'Claude')]
-}
+// A wallpaper's palette, from its page, text and accent colors. One that the app would not paint is left out,
+// so the scene still shows over the app's own colors. The first surface color is the wallpaper's `dock`: the app
+// paints the bar that holds the prompt box in it, and the scene ends in that same color.
+const paletteOf = (t: Wallpaper) => {
+  const [page, text, accent] = t.colors
+  const words = { 'text-primary': text, 'text-secondary': mix(text, page, 0.2), 'text-muted': mix(text, page, 0.35) }
 
-// home: where the person's own themes folder is (empty when unknown); userData: every data folder Claude Desktop
-// may be using, the likeliest first; undefined: neither Windows nor macOS with Claude Desktop
-type Host = { os: 'windows' | 'macos'; home: string; userData: string[] }
-// (kept between calls, since a tool call asks several times a second; /themes, an install and a removal look again)
-let known: Host | undefined
-let isHostKnown = false
-const hostOf = async ($: EngineInterface, isFresh = false): Promise<Host | undefined> => {
-  if (isHostKnown && !isFresh) return known
-  const appData = await $.env.get('APPDATA')
-  if (appData) known = { os: 'windows', home: (await $.env.get('USERPROFILE')) ?? '', userData: await windowsData($, appData) }
-  else {
-    const home = await $.env.get('HOME')
-    const userData = home && join(home, ...MAC_SUPPORT, 'Claude')
-    known = userData && (await $.fs.exists(userData)) ? { os: 'macos', home: home!, userData: [userData] } : undefined
-  }
-  isHostKnown = true
-  return known
-}
-
-// every folder the extension goes into
-const slots = async ($: EngineInterface, isFresh = false) =>
-  ((await hostOf($, isFresh))?.userData ?? []).map(dir => join(dir, ...SLOT))
-const hasOurs = async ($: EngineInterface, dir: string) =>
-  String(await $.fs.read(join(dir, 'manifest.json')).catch(() => '')).includes('"theme.js"')
-// the folders that hold the extension now: where a theme and its events are written
-const installed = async ($: EngineInterface, isFresh = false) => {
-  const dirs: string[] = []
-  for (const dir of await slots($, isFresh)) if (await hasOurs($, dir)) dirs.push(dir)
-  return dirs
-}
-const agentFile = (host: Host) => join(host.home, 'Library', 'LaunchAgents', `${AGENT}.plist`)
-const AGENT_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>${AGENT}</string>
-  <key>ProgramArguments</key>
-  <array><string>/bin/launchctl</string><string>setenv</string><string>REACT_PROFILE</string><string>1</string></array>
-  <key>RunAtLoad</key><true/>
-</dict>
-</plist>
-`
-
-// scene: the module path of the person's own scene, which the page imports
-export const fileOf = (t: Theme, css = '', look: Look = LOOK, scene?: string) =>
-  JSON.stringify(t.bg
-    ? { id: t.id, bg: t.bg, text: t.text, accent: t.accent, font: t.font, vars: t.vars, wallpaper: t.wallpaper, scene, ...look, css }
-    : {})
-
-let mine: Theme[] = []
-const MINE = ['.claude', 'themes-for-claude']
-const mineDir = async ($: EngineInterface) => {
-  const host = await hostOf($)
-  return host?.home ? join(host.home, ...MINE) : undefined
-}
-// when each of the person's scenes last changed: the page loads it again on a new time
-let sceneAt: Record<string, number> = {}
-
-const loadMine = async ($: EngineInterface) => {
-  const dir = await mineDir($)
-  if (!dir || !(await $.fs.exists(dir))) return void (mine = [])
-  const files = await $.fs.list(dir)
-  const at = (name: string) => files.find(f => f.kind === 'file' && f.name === name)?.mtimeMs
-  const found: Theme[] = []
-  for (const f of files) {
-    if (f.kind !== 'file' || !f.name.endsWith('.json')) continue
-    const id = f.name.slice(0, -5)
-    const css = at(`${id}.css`) ? String(await $.fs.read(join(dir, `${id}.css`))) : undefined
-    const t = parseUserTheme(String(await $.fs.read(join(dir, f.name))), css, at(`${id}.js`) !== undefined)
-    if (t?.wallpaper && t.id !== id) t.wallpaper = undefined // (its scene is <id>.js by the file's name)
-    const jpg = files.find(f => f.kind === 'file' && f.name === `${id}.jpg`)
-    // (a missing, large or broken picture leaves the tile drawn from the theme's colors)
-    const pic = t?.wallpaper && jpg && jpg.size < 16000
-      ? (await $.fs.read(join(dir, `${id}.jpg`), { as: 'bytes' }).catch(() => undefined))?.base64 : undefined
-    if (t && pic?.startsWith('/9j/')) t.thumb = `data:image/jpeg;base64,${pic}`
-    if (t && !THEMES.some(b => b.id === t.id)) found.push(t)
-  }
-  mine = found
-  sceneAt = Object.fromEntries(found.filter(t => t.wallpaper).map(t => [t.id, Math.round(at(`${t.id}.js`)!)]))
-}
-const allThemes = () => [...THEMES, ...mine]
-const tabOf = (t: Theme): Tab => mine.includes(t) ? 'mine' : t.wallpaper ? 'live' : 'color'
-
-let n = Date.now() // (so a reloaded module never repeats an event number)
-const active = async ($: EngineInterface) => {
-  const id = await read($, current)
-  return id === 'claude' ? undefined : allThemes().find(t => t.id === id)
-}
-// ponytail: one event.json for every session, so the last to write wins; per-session state needs a file each
-type State = 'thinking' | 'waiting' | 'idle'
-let state: State = 'idle'
-const signal = ($: EngineInterface, kind: '' | 'tool' | 'error' | 'done', tool = '', now: State = state) => {
-  state = now
-  void (async () => {
-    const event = JSON.stringify({ n: ++n, kind, tool, state, at: Date.now() })
-    for (const dir of await installed($)) await $.fs.write(join(dir, 'event.json'), event).catch(() => {})
-  })().catch(() => {})
-}
-
-const check = async ($: EngineInterface) => {
-  const all = await slots($, true)
-  const have = await installed($)
-  // setx and launchctl setenv reach only processes started after them, so REACT_PROFILE shows here once Claude Desktop restarted
-  const loaded = (await $.env.get('REACT_PROFILE')) === '1'
-  await update($, setup, was => !have.length ? 'missing' : loaded && was !== 'restart' ? 'ready' : 'restart')
-  // a data folder that came since the install (an update moved Claude Desktop's data) gets the extension too
-  if (have.length && have.length < all.length) await copyInto($, all.filter(dir => !have.includes(dir))).catch(() => {})
-}
-
-// theme.js: the mod's scenes (the person's own load on their own, see pick)
-const build = async ($: EngineInterface) => {
-  const ext = `${$.plugin.root}/extension`
-  const read = async (f: string) => String(await $.fs.read(`${ext}/src/${f}`))
-  const scenes = (await $.fs.list(`${ext}/src/scenes`)).filter(f => f.kind === 'file' && f.name.endsWith('.js')).map(f => f.name).sort()
-  return assemble(await read('core.js'), await Promise.all(scenes.map(f => read(`scenes/${f}`))), await read('engine.js'))
-}
-
-// the slot's manifest with our entries in (the slot is React DevTools' and other mods may share it)
-const withOurs = async ($: EngineInterface, dir: string) => {
-  const fresh = JSON.parse(String(await $.fs.read(`${$.plugin.root}/extension/manifest.json`)))
-  let manifest = fresh
   try {
-    manifest = JSON.parse(String(await $.fs.read(join(dir, 'manifest.json'))))
-  } catch {}
-  if (manifest !== fresh) {
-    const scripts: { js?: string[]; run_at?: string }[] = (manifest.content_scripts ??= [])
-    if (!scripts.some(s => s.js?.includes('theme.js'))) scripts.push(fresh.content_scripts[0])
-    const war: { resources?: string[] }[] = (manifest.web_accessible_resources ??= [])
-    const ours = war.find(w => w.resources?.includes('theme.json'))
-    if (ours) ours.resources = [...new Set([...(ours.resources ?? []), ...OURS])]
-    else war.push(fresh.web_accessible_resources[0])
-  }
-  return JSON.stringify(manifest, null, 2)
-}
+    const { theme, problems } = makeColors(t.isLight
+      ? {
+          label: t.name, only: 'light', roles: { accent },
+          light: { gray: { anchors: { 'surface-0': page, 'surface-1': t.dock, 'surface-2': mix(page, '#ffffff', 0.7), ...words } } },
+        }
+      : {
+          label: t.name, only: 'dark', roles: { accent },
+          dark: { gray: { anchors: { 'surface-0': page, 'surface-1': t.dock, 'surface-2': mix(page, text, 0.06), 'surface-3': mix(page, text, 0.09), ...words } } },
+        })
 
-// after a mod update: its scenes into theme.js, its entries into the manifest; the page loads both at start
-const rebuild = async ($: EngineInterface) => {
-  if ((await read($, setup)) === 'missing') return
-  const js = await build($)
-  let isChanged = false
-  for (const dir of await installed($)) {
-    const now = async (f: string) => String(await $.fs.read(join(dir, f)).catch(() => ''))
-    const manifest = await withOurs($, dir)
-    if ((await now('theme.js')) === js && JSON.stringify(JSON.parse(await now('manifest.json'))) === JSON.stringify(JSON.parse(manifest))) continue
-    await $.fs.write(join(dir, 'theme.js'), js)
-    await $.fs.write(join(dir, 'manifest.json'), manifest)
-    isChanged = true
-  }
-  if (isChanged) $.ui.toast('The extension is updated. Restart Claude Desktop to see the changes.')
-}
-
-// REACT_PROFILE=1 for the apps started from now on, and after the next login
-const setProfile = async ($: EngineInterface, host: Host) => {
-  if (host.os === 'windows') return (await $.process.run(['setx', 'REACT_PROFILE', '1'])).exitCode
-  await $.fs.write(agentFile(host), AGENT_PLIST)
-  return (await $.process.run(['launchctl', 'setenv', 'REACT_PROFILE', '1'])).exitCode
-}
-// true when the apps started from now on no longer get REACT_PROFILE
-const clearProfile = async ($: EngineInterface, host: Host) => {
-  if (host.os === 'windows') {
-    // (setx first: it tells Windows, so apps started later see the change; reg delete then drops the empty value it leaves)
-    const { exitCode } = await $.process.run(['setx', 'REACT_PROFILE', ''])
-    await $.process.run(['reg', 'delete', 'HKCU\\Environment', '/v', 'REACT_PROFILE', '/f'])
-    return exitCode === 0
-  }
-  const { exitCode } = await $.process.run(['launchctl', 'unsetenv', 'REACT_PROFILE'])
-  await $.process.run(['rm', '-f', agentFile(host)])
-  return exitCode === 0
-}
-
-// the extension into each of these folders; what a folder already wears stays
-const copyInto = async ($: EngineInterface, dirs: string[]) => {
-  const js = await build($)
-  for (const dir of dirs) {
-    await $.fs.write(join(dir, 'theme.js'), js)
-    if (!(await $.fs.exists(join(dir, 'theme.json')))) await $.fs.write(join(dir, 'theme.json'), '{}')
-    if (!(await $.fs.exists(join(dir, 'event.json')))) await $.fs.write(join(dir, 'event.json'), '{}')
-    await $.fs.write(join(dir, 'manifest.json'), await withOurs($, dir))
+    return problems.some(line => line.startsWith("Desktop won't paint")) ? undefined : theme
+  } catch {
+    return undefined
   }
 }
 
-const install = async ($: EngineInterface) => {
-  const host = await hostOf($, true)
-  const dirs = await slots($)
-  if (!host || !dirs.length) {
-    $.ui.toast('Only Windows and macOS are supported for now.')
+// The scenes go without glass. On the Windows app, glass over a scene hid the whole scene behind its tint, and so
+// did glass with no tint and no blur: the bar that holds the prompt box therefore stays as the app paints it.
+const wear = async ($: EngineInterface, id: string) => {
+  const t = THEMES.find(one => one.id === id)
+
+  if (t === undefined) {
     return
   }
-  await copyInto($, dirs)
-  const exitCode = await setProfile($, host)
-  await update($, setup, () => 'restart')
-  $.ui.toast(exitCode === 0
-    ? `Installed. Quit Claude Desktop fully (${QUIT[host.os]}) and open it again to use the themes.`
-    : 'The extension is copied, but REACT_PROFILE=1 could not be set.')
-}
+  const look: ThemeSetArgs = { backdrop: { scene: t.id, glass: false } }
+  const colors = paletteOf(t)
 
-type Manifest = { content_scripts?: { js?: string[] }[]; web_accessible_resources?: { resources?: string[] }[] }
-// our web-accessible files, the scenes among them a pattern; with theme.js, the files we delete on remove
-const OURS = ['theme.json', 'event.json', 'scenes/*.js']
-// The slot is React DevTools' and other mods may share it, so take out only our entries;
-// undefined when nothing but ours was there
-export const withoutOurs = (m: Manifest): Manifest | undefined => {
-  const scripts = (m.content_scripts ?? []).filter(s => !s.js?.includes('theme.js'))
-  if (!scripts.length) return undefined
-  const war = (m.web_accessible_resources ?? [])
-    .map(w => ({ ...w, resources: w.resources?.filter(r => !OURS.includes(r)) }))
-    .filter(w => w.resources?.length)
-  return { ...m, content_scripts: scripts, web_accessible_resources: war }
-}
-
-const remove = async ($: EngineInterface) => {
-  const host = await hostOf($, true)
-  const dirs = await slots($)
-  await update($, confirmRemove, () => false)
-  if (!host || !dirs.length) return $.ui.toast('Claude Desktop\'s data folder was not found, so there is nothing to remove here.')
-  let failed: string | undefined
-  let isShared = false
-  for (const dir of dirs) {
-    if (!(await $.fs.exists(join(dir, 'manifest.json')).catch(() => false)) && !(await $.fs.exists(join(dir, 'theme.js')).catch(() => false))) continue
-    let manifest: Manifest | undefined
-    try {
-      manifest = JSON.parse(String(await $.fs.read(join(dir, 'manifest.json'))))
-    } catch {}
-    // an unreadable manifest may still belong to another mod: then delete only our files, never the folder
-    const rest = manifest && withoutOurs(manifest)
-    let exitCode: number | null
-    if (!manifest || rest) {
-      isShared = true
-      if (rest) await $.fs.write(join(dir, 'manifest.json'), JSON.stringify(rest, null, 2))
-      const files = ['theme.js', ...OURS].map(f => join(dir, ...f.split('/')))
-      // (del expands the scenes/*.js pattern itself; rm takes the scene files by name, as the folder holds no other)
-      const scenes = join(dir, 'scenes')
-      const ownScenes = host.os === 'macos' && (await $.fs.exists(scenes))
-        ? (await $.fs.list(scenes)).filter(f => f.kind === 'file' && f.name.endsWith('.js')).map(f => join(scenes, f.name)) : []
-      ;({ exitCode } = await $.process.run(host.os === 'windows'
-        ? ['cmd', '/c', 'del', '/q', ...files]
-        : ['rm', '-f', '--', ...files.filter(f => !f.endsWith('*.js')), ...ownScenes]))
-    } else {
-      ;({ exitCode } = await $.process.run(host.os === 'windows' ? ['cmd', '/c', 'rmdir', '/s', '/q', dir] : ['rm', '-rf', dir]))
-    }
-    if (exitCode !== 0) failed ??= dir
+  if (colors !== undefined) {
+    look.colors = colors
   }
-  // (another mod still in a slot needs REACT_PROFILE, so it stays)
-  const cleared = isShared || (await clearProfile($, host))
-  await hostOf($, true)
-  await update($, setup, () => 'missing')
-  await update($, current, () => 'claude')
-  $.ui.toast(failed ? `Could not remove every file. Delete them by hand in ${failed}`
-    : !cleared ? `Extension removed, but REACT_PROFILE is still set. ${UNSET[host.os]}, then restart Claude Desktop.`
-    : 'Extension removed. Restart Claude Desktop; then you can uninstall the plugin.')
+  const set = await $.theme.set(look)
+
+  if (!set.isDrawn) {
+    $.ui.status(set.reason)
+  }
 }
 
-const pick = async ($: EngineInterface, t: Theme) => {
-  const dirs = await installed($)
-  if (!dirs.length) return
-  const css = async (name: string) => String(await $.fs.read(`${$.plugin.root}/themes/${name}.css`).catch(() => ''))
-  const wall = t.wallpaper ? await css('_wallpaper') : ''
-  // the person's own scene: copied in as a module beside theme.js, a new ?v= each time the file changes
-  const own = t.wallpaper && Object.hasOwn(sceneAt, t.id) ? await mineDir($) : undefined
-  const scene = own ? sceneModule(String(await $.fs.read(join(own, `${t.id}.js`)))) : undefined
-  const file = fileOf(t, `${await css('_base')}\n${wall}\n${t.css ?? (await css(t.id))}`,
-    { motion: await read($, motion), speed: await read($, speed), cell: await read($, cell), veil: await read($, veil) },
-    own ? `scenes/${t.id}.js?v=${sceneAt[t.id]}` : undefined)
-  for (const dir of dirs) {
-    if (scene !== undefined) await $.fs.write(join(dir, 'scenes', `${t.id}.js`), scene)
-    await $.fs.write(join(dir, 'theme.json'), file)
+const pick = async ($: EngineInterface, id: string) => {
+  await update($, current, () => id)
+  await $.store.set('current', id)
+
+  if (id === 'off') {
+    // (the person's own ask: the one time a mod may clear the theme)
+    await $.theme.clear()
+    $.ui.toast('Hintergrund aus')
+
+    return
   }
-  await update($, current, () => t.id)
-  $.ui.toast(`Theme: ${t.name}`)
+  await wear($, id)
+  $.ui.toast(`Hintergrund: ${THEMES.find(t => t.id === id)?.name ?? id}`)
 }
 
-// a wallpaper setting changed, and the worn theme written again with it
-const relook = async ($: EngineInterface, set: () => Promise<unknown>) => {
-  await set()
-  const now = await active($)
-  if (now?.wallpaper) await pick($, now)
+const shade = async ($: EngineInterface, value: number) => {
+  await update($, veil, () => value)
+  await $.store.set('veil', value)
 }
 
-// /themes-doctor: what is on this computer, line by line, and what it means for the themes. It changes nothing.
-const doctor = async ($: EngineInterface) => {
-  const host = await hostOf($, true)
-  if (!host) return 'themes-for-claude doctor\nNo Claude Desktop data folder found: neither Windows (%APPDATA%) nor macOS with Claude Desktop.'
-  const out = [`themes-for-claude doctor (${host.os})`]
-  const profile = await $.env.get('REACT_PROFILE')
-  out.push(`REACT_PROFILE in this session: ${profile ?? 'not set'}`)
-  const run = async (argv: string[]) => {
-    const { exitCode, stdout } = await $.process.run(argv)
-    return exitCode === 0 ? stdout.trim() : ''
-  }
-  if (host.os === 'windows') {
-    const saved = await run(['reg', 'query', 'HKCU\\Environment', '/v', 'REACT_PROFILE']).catch(() => '')
-    out.push(`REACT_PROFILE saved for your Windows account: ${/REACT_PROFILE\s+REG_\w+\s+1\b/.test(saved) ? '1' : 'not set'}`)
-    const shell = (command: string) => run(['powershell', '-NoProfile', '-NonInteractive', '-Command', command]).catch(() => '')
-    const apps = await shell('Get-Process claude -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -Unique')
-    out.push(`Claude running from: ${apps ? apps.split(/\r?\n/).join(' ; ') : 'not found'}`)
-    const packs = await shell('Get-AppxPackage *Claude* | ForEach-Object { $_.PackageFullName }')
-    out.push(`Installed as a Windows package: ${packs ? packs.split(/\r?\n/).join(' ; ') : 'no'}`)
-  }
-  let count = 0
-  for (const dir of host.userData) {
-    const slot = join(dir, ...SLOT)
-    const has = await hasOurs($, slot)
-    const used = await $.fs.exists(join(dir, 'Local State')).catch(() => false)
-    let worn = ''
-    try {
-      worn = String(JSON.parse(String(await $.fs.read(join(slot, 'theme.json')))).id ?? 'Claude\'s own')
-    } catch {}
-    if (has) count++
-    out.push(`Data folder: ${dir}`)
-    out.push(`  used by Claude Desktop (holds Local State): ${used ? 'yes' : 'no'}; extension: ${has ? 'installed' : 'missing'}${worn ? `; theme written: ${worn}` : ''}`)
-  }
-  out.push('')
-  if (!count) out.push('Verdict: the extension is not installed. Type /themes and press Install extension.')
-  else if (count < host.userData.length) out.push('Verdict: a data folder has no extension yet. Type /themes once, which copies it there, then restart Claude Desktop.')
-  else if (profile !== '1') out.push(`Verdict: the extension is in place, but Claude Desktop was started without REACT_PROFILE=1. Quit it fully (${QUIT[host.os]}) and open it again. Still the same? ${BY_HAND[host.os]}.`)
-  else out.push('Verdict: the extension is in every data folder and REACT_PROFILE=1 reached this session. If no theme shows, this version of Claude Desktop does not load the extension from here; the lines above say which install it is.')
-  return out.join('\n')
-}
-
-// "+ Make your own": the make-theme skill's opening line in the prompt box, never over a draft the person is writing
-const makeOwn = async ($: EngineInterface) => {
-  if ((await $.prompt.read()).text.trim()) return $.ui.toast('Send or clear your draft, then ask Claude: "make me a theme"')
-  if ((await $.prompt.fill({ text: 'Make me a theme: ' })).refusal) $.ui.toast('The prompt box is busy. Ask Claude: "make me a theme"')
-}
+// A wallpaper's small picture, ringed in its accent color when it is the one worn
+const tileOf = (t: Wallpaper, isWorn: boolean) =>
+  isWorn
+    ? t.thumb.replace('</svg>', `<rect x="1.5" y="1.5" width="141" height="87" rx="7.5" fill="none" stroke="${t.colors[2]}" stroke-width="3"/></svg>`)
+    : t.thumb
+// The same for no wallpaper: an empty frame
+const BARE = '<svg xmlns="http://www.w3.org/2000/svg" width="144" height="90" viewBox="0 0 144 90">'
+  + '<rect x="1.5" y="1.5" width="141" height="87" rx="7.5" fill="#80808022" stroke="#808080" stroke-width="RING" stroke-dasharray="5 5"/>'
+  + '<path d="M56 61L88 29" fill="none" stroke="#808080" stroke-width="3" stroke-linecap="round"/></svg>'
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    // (not /theme: Claude Code has its own)
-    await $.command.register({ name: 'themes', description: 'Pick a theme for Claude Desktop' })
-    await $.command.register({ name: 'themes-doctor', description: 'Check why the themes do not show on Claude Desktop' })
-    try {
-      await loadMine($).catch(() => {})
-      const [dir] = await installed($, true)
-      const saved = dir ? JSON.parse(String(await $.fs.read(join(dir, 'theme.json')))) : {}
-      await update($, current, () => (typeof saved.id === 'string' ? saved.id : 'claude'))
-      await update($, motion, () => (Object.hasOwn(MOTIONS, saved.motion) ? saved.motion : LOOK.motion))
-      await update($, speed, () => (SPEEDS.includes(saved.speed) ? saved.speed : LOOK.speed))
-      await update($, cell, () => (CELLS[saved.cell] ? saved.cell : LOOK.cell))
-      await update($, veil, () => (VEILS.includes(saved.veil) ? saved.veil : LOOK.veil))
-    } catch {}
-    $.ui.status(undefined) // (what a version before 0.7.4 left there)
+    await $.command.register({ name: 'themes', description: 'Einen Hintergrund für die Claude-App auswählen' })
+    const saved = await $.store.get('current').catch(() => undefined)
+    const savedVeil = await $.store.get('veil').catch(() => undefined)
+    const id = saved === 'off' || THEMES.some(t => t.id === saved) ? String(saved) : FIRST
+
+    await update($, current, () => id)
+
+    if (typeof savedVeil === 'number' && VEILS.includes(savedVeil)) {
+      await update($, veil, () => savedVeil)
+    }
+
+    if (id !== 'off') {
+      await wear($, id)
+    }
+
     return next(e)
   })
 
   on('command.run', { command: 'themes' }, async $ => {
-    await check($).catch(() => {})
-    await loadMine($).catch(() => {})
-    await rebuild($).catch(() => {})
-    const open = await update($, isStripOpen, o => !o)
-    if (open) {
-      const id = await read($, current)
-      const worn = allThemes().find(t => t.id === id)
-      await update($, tab, () => (worn ? tabOf(worn) : 'color'))
-      await update($, confirmRemove, () => false)
-    }
-    return { text: open ? 'Theme strip opened above the prompt.' : 'Theme strip closed.' }
+    const isOpen = await update($, isStripOpen, was => !was)
+
+    return { text: isOpen ? 'Die Auswahl der Hintergründe ist über dem Eingabefeld geöffnet.' : 'Auswahl geschlossen.' }
   })
 
-  on('command.run', { command: 'themes-doctor' }, async $ => ({ text: await doctor($).catch(err => `themes-for-claude doctor failed: ${String(err)}`) }))
+  on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
+    if (e.surface !== 'desktop' && e.surface !== 'mobile') {
+      return next(e)
+    }
+
+    if (e.props.plugin !== 'ascii-wallpapers') {
+      return next(e)
+    }
+    const t = THEMES.find(one => one.id === e.props.scene)
+
+    if (t === undefined) {
+      return next(e)
+    }
+    const strength = await read($, veil)
+    const { Svg } = $.ui.resolve(e)
+    // (the scene ends in a sheet of the page color, unseen until it is given a strength)
+    const source = t.scene.replace(/(<rect id="veil"[^>]*opacity=")0(")/, `$1${strength}$2`)
+
+    return <Svg source={source} alt={t.tagline} />
+  })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey || !(await read($, isStripOpen))) return next(e)
+    if (e.props.hasSurvey || !(await read($, isStripOpen))) {
+      return next(e)
+    }
     const els = $.ui.resolve(e)
-    const { Box, Text, Button, Select } = els
+    const { Box, Button, Select, Text } = els
     const Svg = 'Svg' in els ? els.Svg : undefined
     const now = await read($, current)
-    const stage = await read($, setup)
-    const move = await read($, motion)
-    const pace = await read($, speed)
-    const size = await read($, cell)
-    const shade = await read($, veil)
-    const showing = await read($, tab)
-    const asking = await read($, confirmRemove)
-    const os = (await hostOf($))?.os ?? 'windows'
-    const worn = allThemes().find(t => t.id === now) ?? THEMES[0] as Theme
-    const shown = allThemes().filter(t => tabOf(t) === showing)
-    const removeButton = <Button key="remove" label="Remove extension" dimColor onPress={() => update($, confirmRemove, () => true)} />
-    // the whole tile is a hover scope: the pointer on the picture lights its name and shows its tagline in the header
-    const tileOf = (t: Theme) => (
-      <Box key={`tile-${t.id}`} hover={{ scope: `tip-${t.id}` }} flexDirection="column" alignItems="center" gap="xs">
-        {Svg ? <Svg source={tile(t, t.id === now)} alt={`Preview of ${t.name}`} width={100} /> : null}
-        <Button key={`use-${t.id}`} label={t.id === now ? `✓ ${t.name}` : t.name} dimColor={t.id !== now}
-          variant={t.id === now ? 'primary' : undefined} hover={{ dimColor: false }} onPress={() => pick($, t)} />
-      </Box>
+    const strength = await read($, veil)
+    const worn = THEMES.find(t => t.id === now)
+    // a tile is one button around its picture and its name, so a press anywhere on it picks the wallpaper
+    const card = (id: string, name: string, picture: string) => (
+      <Button key={`use-${id}`} label={name} plain onPress={() => pick($, id)}>
+        <Box flexDirection="column" alignItems="center" gap="xs">
+          {Svg === undefined ? null : <Svg source={picture} alt={`Vorschau von ${name}`} width={92} />}
+          <Text weight={id === now ? 'semibold' : undefined} dimColor={id !== now}>{id === now ? `✓ ${name}` : name}</Text>
+        </Box>
+      </Button>
     )
-    const look = stage === 'ready' && (showing === 'live' || worn.wallpaper) ? (
-      <Box key="look" flexDirection="row" gap={1} alignItems="center" flexWrap="wrap">
-        <Text dimColor>Wallpaper</Text>
-        <Select key="motion" label="Motion" value={move}
-          options={Object.entries(MOTIONS).map(([value, label]) => ({ value, label }))}
-          onSelect={v => relook($, () => update($, motion, () => (v === 'smooth' ? 'smooth' : 'grid')))} />
-        <Select key="speed" label="Speed" value={String(pace)}
-          options={SPEEDS.map(s => ({ value: String(s), label: `${s}×` }))}
-          onSelect={v => relook($, () => update($, speed, () => Number(v)))} />
-        <Select key="cell" label="Size" value={String(size)}
-          options={Object.entries(CELLS).map(([value, label]) => ({ value, label }))}
-          onSelect={v => relook($, () => update($, cell, () => Number(v)))} />
-        <Select key="veil" label="Chat backdrop" value={String(shade)}
-          options={VEILS.map(v => ({ value: String(v), label: v ? `${Math.round(v * 100)}%` : 'Off' }))}
-          onSelect={v => relook($, () => update($, veil, () => Number(v)))} />
-      </Box>
-    ) : null
+
+    // (kept low, with the settings in the top row: a strip taller than its window scrolls, and scrolled badly)
     return (
-      <Box flexDirection="column" gap={1} paddingX={1}>
+      <Box flexDirection="column" gap={1} paddingX={1} paddingY={1}>
         <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={1}>
-          {/* what is worn, always in sight whichever tab is open: its picture and its name */}
+          {/* what is worn, and under the pointer the wallpaper it rests on */}
           <Box flexDirection="row" flexShrink={1} gap={1} alignItems="center">
-            <Text weight="semibold">Themes</Text>
-            <Text dimColor>Wearing</Text>
-            {Svg ? <Svg source={tile(worn, false)} alt={`Preview of ${worn.name}`} width={48} /> : null}
-            <Text weight="semibold">{worn.name}</Text>
-            {shown.map(t => (
+            <Text weight="semibold">Hintergründe</Text>
+            <Text dimColor>·</Text>
+            <Text weight="semibold">{worn === undefined ? 'Keiner' : worn.name}</Text>
+            {THEMES.map(t => (
               <Box key={`tip-${t.id}`} display="none" hover={{ scope: `tip-${t.id}`, display: 'flex' }} flexShrink={1}>
-                <Text dimColor italic wrap="truncate-end">{`  —  ${t.name}: ${t.tagline}`}</Text>
+                <Text dimColor italic wrap="truncate-end">{`—  ${t.name}: ${t.tagline}`}</Text>
               </Box>
             ))}
           </Box>
-          <Button key="close" role="dismiss" label="Close" onPress={() => update($, isStripOpen, () => false)} />
+          <Box flexDirection="row" gap={1} alignItems="center">
+            <Select
+              key="veil"
+              label="Abdunklung"
+              value={String(strength)}
+              options={VEILS.map(v => ({ value: String(v), label: v === 0 ? 'Aus' : `${Math.round(v * 100)} %` }))}
+              onSelect={v => shade($, Number(v))}
+            />
+            <Button key="close" role="dismiss" label="Schließen" onPress={() => update($, isStripOpen, () => false)} />
+          </Box>
         </Box>
-        {stage === 'missing' ? (
-          <Box key="notice" flexDirection="column" gap="xs" padding={1} borderStyle="round" borderColor="warning">
-            <Text color="warning" weight="semibold">One step first: install the extension</Text>
-            <Text>It paints the themes on Claude Desktop. After it is installed, restart Claude Desktop.</Text>
-            <Box flexDirection="row">
-              <Button key="install" label="Install extension" variant="primary" onPress={() => install($)} />
-            </Box>
-          </Box>
-        ) : stage === 'restart' ? (
-          <Box key="notice" flexDirection="column" gap="xs" padding={1} borderStyle="round" borderColor="success">
-            <Text color="success" weight="semibold">Installed. Now restart Claude Desktop</Text>
-            <Text>{`Quit Claude Desktop fully (${QUIT[os]}), open it again, then type /themes.`}</Text>
-            <Text dimColor>{`Still here after a restart? ${BY_HAND[os]}, then restart again.`}</Text>
-          </Box>
-        ) : (
-          <Box key="tabs" flexDirection="row" justifyContent="space-between" alignItems="center" gap={1}>
-            <Box flexDirection="row" gap="xs">
-              {(Object.keys(TABS) as Tab[]).map(k => (
-                <Button key={`tab-${k}`} label={k === tabOf(worn) ? `● ${TABS[k]}` : TABS[k]} variant={k === showing ? 'primary' : undefined}
-                  dimColor={k !== showing} onPress={() => update($, tab, () => k)} />
-              ))}
-            </Box>
-            {asking ? null : removeButton}
-          </Box>
-        )}
-        {/* (right under the button that asked, so it is in sight however far the tiles scroll) */}
-        {stage === 'missing' ? null : asking ? (
-          <Box key="confirm" flexDirection="row" gap={1} alignItems="center" flexWrap="wrap">
-            <Text color="warning">Remove the extension? Claude Desktop goes back to its own look after a restart.</Text>
-            <Button key="remove-yes" label="Remove" onPress={() => remove($)} />
-            <Button key="remove-no" label="Cancel" dimColor onPress={() => update($, confirmRemove, () => false)} />
-          </Box>
-        ) : stage === 'restart' ? (
-          <Box key="footer" flexDirection="row" justifyContent="flex-end">{removeButton}</Box>
-        ) : null}
-        {look}
-        {stage === 'ready' ? <Text key="doctor" dimColor>No theme showing? Type /themes-doctor to check why.</Text> : null}
-        {stage === 'ready' ? (
-          <Box key="tiles" flexDirection="row" flexWrap="wrap" gap={1}>
-            {shown.map(tileOf)}
-            {showing === 'mine' ? (
-              <Box key="make" flexDirection="column" justifyContent="center" alignItems="center" gap="xs">
-                <Button key="make-own" label="+ Make your own" onPress={() => makeOwn($)} />
-                <Text dimColor>from an idea or a picture</Text>
-              </Box>
-            ) : null}
-          </Box>
-        ) : null}
+        <Box key="tiles" flexDirection="row" flexWrap="wrap" gap={1}>
+          {THEMES.map(t => (
+            <Box key={`tile-${t.id}`} hover={{ scope: `tip-${t.id}` }}>{card(t.id, t.name, tileOf(t, t.id === now))}</Box>
+          ))}
+          <Box key="tile-off">{card('off', 'Kein Hintergrund', BARE.replace('RING', now === 'off' ? '3' : '1.5'))}</Box>
+        </Box>
       </Box>
     )
-  })
-
-  on('turn.start', async ($, e, next) => {
-    if (!e.agentId && (await active($).catch(() => undefined))) signal($, '', '', 'thinking')
-    return next(e)
-  })
-
-  // (fires only when a permission prompt is about to show; the answer is left to the person)
-  on('classic.PermissionRequest', async ($, e, next) => {
-    if (await active($).catch(() => undefined)) signal($, '', e.tool_name, 'waiting')
-    return next(e)
-  })
-
-  on('tool.call', async ($, e, next) => {
-    const t = await active($).catch(() => undefined)
-    if (!t) return next(e)
-    signal($, 'tool', e.tool, 'thinking')
-    const result = await next(e)
-    if (result.isError) signal($, 'error', e.tool)
-    return result
-  }).catch(($, e, next) => next(e))
-
-  on('turn.complete', async ($, e, next) => {
-    const t = e.agentId ? undefined : await active($).catch(() => undefined)
-    if (t) signal($, 'done', '', 'idle')
-    return next(e)
   })
 }

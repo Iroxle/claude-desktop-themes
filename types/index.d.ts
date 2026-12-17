@@ -1,22 +1,9 @@
-export type Theme = {
-  id: string
-  name: string
-  tagline: string
-  bg?: string
-  text?: string
-  accent?: string
-  font?: string
-  vars?: Record<string, string>
-  deco?: string
-  wallpaper?: string
-  // a person's own wallpaper: its <id>.jpg, as a data: URL, for the strip's tile
-  thumb?: string
-  css?: string
-}
+// What the picker holds for the session: the wallpaper worn ('off' for none), how strongly the page color lies
+// over its scene, and whether the strip above the prompt is open.
+export type WallpaperState = { current: string; veil: number; isStripOpen: boolean }
 
 declare module 'claude-code' {
   interface PluginState {
-    'themes-for-claude': { current: string; setup: 'missing' | 'restart' | 'ready'; motion: 'smooth' | 'grid'; speed: number; cell: number; veil: number; isStripOpen: boolean
-      tab: 'live' | 'color' | 'mine'; confirmRemove: boolean }
+    'ascii-wallpapers': { current: string; veil: number; isStripOpen: boolean }
   }
 }

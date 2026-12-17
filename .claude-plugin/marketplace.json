@@ -4,24 +4,12 @@
     "name": "Iroxle",
     "url": "https://github.com/Iroxle/claude-desktop-themes"
   },
-  "description": "Themes and live ASCII wallpapers for Claude Desktop",
+  "description": "Live wallpapers of character tiles for the Claude app",
   "plugins": [
     {
-      "name": "themes-for-claude",
-      "source": "./",
-      "description": "Themes and live ASCII wallpapers for Claude Desktop, picked with /themes",
-      "category": "appearance",
-      "tags": [
-        "themes",
-        "wallpaper",
-        "ascii",
-        "claude-desktop"
-      ]
-    },
-    {
       "name": "ascii-wallpapers",
-      "source": "./plugins/ascii-wallpapers",
-      "description": "The live wallpapers, drawn through the app's own looks and picked with /themes: works where the extension no longer loads",
+      "source": "./",
+      "description": "Live wallpapers of character tiles behind the conversation, drawn through the app's own looks and picked with /themes",
       "category": "appearance",
       "tags": [
         "themes",

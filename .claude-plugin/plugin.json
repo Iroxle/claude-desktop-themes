@@ -1,10 +1,9 @@
 {
-  "name": "themes-for-claude",
-  "displayName": "Claude Desktop Themes",
-  "version": "0.8.1",
-  "description": "Themes for Claude Desktop, live ASCII wallpapers among them, picked from a strip above the prompt with /themes; /themes-doctor checks why a theme does not show; the make-theme skill makes your own",
+  "name": "ascii-wallpapers",
+  "version": "0.2.0",
+  "description": "Live wallpapers of character tiles behind the conversation in the Claude app, picked from a strip above the prompt with /themes. Drawn through the app's own looks, with no extension.",
   "author": {
-    "name": "Iroxle (fork of 0toshigami/claude-desktop-themes)",
+    "name": "Iroxle",
     "url": "https://github.com/Iroxle/claude-desktop-themes"
   },
   "homepage": "https://github.com/Iroxle/claude-desktop-themes",
@@ -13,9 +12,7 @@
   "keywords": [
     "themes",
     "wallpaper",
-    "ascii",
-    "claude-desktop"
+    "ascii"
   ],
-  "icon": "./.claude-plugin/icon.svg",
   "types": "./types/index.d.ts"
 }

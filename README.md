@@ -27,6 +27,8 @@ Oder in einem Terminal:
 claude plugin install ascii-wallpapers --marketplace Iroxle/claude-desktop-themes
 ```
 
+Wer vorher `themes-for-claude` aus jenem Projekt installiert hat, deinstalliert es zuerst: Beide hören auf `/themes`.
+
 Solange dieses Repository privat ist, muss der Rechner für git bei GitHub angemeldet sein, zum Beispiel mit
 `gh auth login`.
 
@@ -45,7 +47,7 @@ Jeder Hintergrund bringt eine passende Farbpalette für die App mit.
 
 Die App nimmt als Hintergrund kein Programm an, nur ein SVG-Bild. Die Szenen sind aber ursprünglich Programme, die
 dreißigmal pro Sekunde jede Kachel neu ausrechnen. Der Übersetzer in
-[`plugins/ascii-wallpapers/tools/bake.mjs`](plugins/ascii-wallpapers/tools/bake.mjs) schließt diese Lücke:
+[`tools/bake.mjs`](tools/bake.mjs) schließt diese Lücke:
 
 1. Er führt eine Szene zwei Minuten lang aus.
 2. Er misst, wie sich jedes Teil darin bewegt: eine Wolke, die durchs Bild zieht und wieder von vorn kommt, ein
@@ -53,18 +55,18 @@ dreißigmal pro Sekunde jede Kachel neu ausrechnen. Der Übersetzer in
 3. Er schreibt ein SVG, in dem CSS genau diese Bewegungen abspielt.
 
 Die Clawd-Szene ist von Hand gebaut
-([`tools/clawd.mjs`](plugins/ascii-wallpapers/tools/clawd.mjs)): Ihre elf Strahlen schwellen nacheinander an und
+([`tools/clawd.mjs`](tools/clawd.mjs)): Ihre elf Strahlen schwellen nacheinander an und
 ab, sodass sich das Bild nach einem Elftel einer Umdrehung wiederholt und jede Kachel nur ihre An- und Aus-Zeiten
 innerhalb von vierzehn Sekunden braucht.
 
 Die Szenen neu erzeugen:
 
 ```bash
-node plugins/ascii-wallpapers/tools/bake.mjs
+node tools/bake.mjs
 ```
 
 ```bash
-node plugins/ascii-wallpapers/tools/clawd.mjs
+node tools/clawd.mjs
 ```
 
 ## Grenzen
@@ -76,24 +78,22 @@ node plugins/ascii-wallpapers/tools/clawd.mjs
 - **Figuren mit vielen Einzelbildern**, etwa ein Koi, der sich beim Schwimmen dreht, zeigen acht davon.
 - Das Plugin läuft in der Desktop- und der Mobil-App, nicht im Terminal.
 
-## Was sonst im Repository liegt
+## Aufbau
 
-Im Wurzelverzeichnis liegt `themes-for-claude`, das Plugin, von dem dieses Projekt ausgeht. Es zeichnet die Themes
-über eine Erweiterung, die Claude Desktop laden muss. Aktuelle Versionen von Claude Desktop für Windows (geprüft:
-`Claude_19.28495.1.0`) laden sie nicht mehr, dort zeigt es also nichts an. Der Befehl `/themes-doctor` des Plugins
-sagt, woran es auf einem Rechner liegt, und **Remove extension** in dessen Leiste räumt die Erweiterung wieder ab.
-Beide Plugins hören auf `/themes`; installiert sein sollte nur eines.
-
-Der Übersetzer liest die Szenen aus `extension/src/scenes`.
+- `hooks/` ist das Plugin: die Auswahl-Leiste, die Paletten und unter `hooks/scenes/` die fertigen Szenen.
+- `tools/` erzeugt die Szenen.
+- `original/` enthält die Szenen-Programme, aus denen der Übersetzer liest. Davon läuft nichts in der App.
+- `tests/` prüft, dass die App jede Szene annimmt und die Leiste funktioniert.
 
 ## Herkunft und Lizenz
 
 Die zwölf Szenen, ihre Namen und ihre Farben stammen aus
 [claude-desktop-themes](https://github.com/0toshigami/claude-desktop-themes) von 0toshigami (MIT-Lizenz,
-Copyright (c) 2026 0toshigami). Von dort kommt auch das Plugin im Wurzelverzeichnis.
+Copyright (c) 2026 0toshigami). Ihre Programme liegen unverändert in [`original/`](original). Jenes Projekt zeichnet
+sie über eine Browser-Erweiterung, die aktuelle Versionen von Claude Desktop für Windows nicht mehr laden.
 
-Neu in diesem Repository sind das Plugin `ascii-wallpapers` mit dem Übersetzer, der die Szenen für den eigenen
-Hintergrund der App aufbereitet, die Auswahl-Leiste, die neu gebaute Clawd-Szene und die Vorschaubilder oben.
+Neu in diesem Repository sind der Übersetzer, der die Szenen für den eigenen Hintergrund der App aufbereitet, die
+Auswahl-Leiste, die neu gebaute Clawd-Szene und die Vorschaubilder oben.
 
 Alles steht unter der MIT-Lizenz, siehe [LICENSE](LICENSE). Dies ist ein Community-Projekt, nicht von Anthropic
 erstellt oder unterstützt. Claude und Clawd gehören Anthropic.
