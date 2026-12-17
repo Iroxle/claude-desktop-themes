@@ -11,11 +11,6 @@ const current = atom({ plugin: 'ascii-wallpapers', key: 'current' } as const, 'o
 const veil = atom({ plugin: 'ascii-wallpapers', key: 'veil' } as const, 0.3)
 const VEILS = [0, 0.15, 0.3, 0.45, 0.6]
 const isStripOpen = atom({ plugin: 'ascii-wallpapers', key: 'isStripOpen' } as const, false)
-// The app's own surfaces, such as the bar that holds the prompt box: 'solid' as the app paints them, or 'clear',
-// which asks the app for glass with no tint and no blur, so the scene shows under them. On the Windows app glass
-// hid a whole scene, so 'clear' is the person's to try and to take back.
-type Panels = 'solid' | 'clear'
-const panels = atom({ plugin: 'ascii-wallpapers', key: 'panels' } as const, 'solid' as Panels)
 const FIRST = 'clawd'
 
 const mix = (a: string, b: string, k: number) =>
@@ -48,16 +43,15 @@ const paletteOf = (t: Wallpaper) => {
   }
 }
 
-// The scenes go without glass unless the person asks for clear surfaces: on the Windows app, glass over a scene hid
-// the whole scene behind its tint.
+// The scenes go without glass. On the Windows app, glass over a scene hid the whole scene behind its tint, and so
+// did glass with no tint and no blur: the bar that holds the prompt box therefore stays as the app paints it.
 const wear = async ($: EngineInterface, id: string) => {
   const t = THEMES.find(one => one.id === id)
 
   if (t === undefined) {
     return
   }
-  const isClear = (await read($, panels)) === 'clear'
-  const look: ThemeSetArgs = { backdrop: { scene: t.id, glass: isClear ? { blur: 0, opacity: 0, tint: t.colors[0] } : false } }
+  const look: ThemeSetArgs = { backdrop: { scene: t.id, glass: false } }
   const colors = paletteOf(t)
 
   if (colors !== undefined) {
@@ -90,16 +84,6 @@ const shade = async ($: EngineInterface, value: number) => {
   await $.store.set('veil', value)
 }
 
-const surface = async ($: EngineInterface, value: Panels) => {
-  await update($, panels, () => value)
-  await $.store.set('panels', value)
-  const id = await read($, current)
-
-  if (id !== 'off') {
-    await wear($, id)
-  }
-}
-
 // A wallpaper's small picture, ringed in its accent color when it is the one worn
 const tileOf = (t: Wallpaper, isWorn: boolean) =>
   isWorn
@@ -121,10 +105,6 @@ export const register: Register = on => {
 
     if (typeof savedVeil === 'number' && VEILS.includes(savedVeil)) {
       await update($, veil, () => savedVeil)
-    }
-
-    if ((await $.store.get('panels').catch(() => undefined)) === 'clear') {
-      await update($, panels, () => 'clear')
     }
 
     if (id !== 'off') {
@@ -170,9 +150,18 @@ export const register: Register = on => {
     const Svg = 'Svg' in els ? els.Svg : undefined
     const now = await read($, current)
     const strength = await read($, veil)
-    const surfaces = await read($, panels)
     const worn = THEMES.find(t => t.id === now)
+    // a tile is one button around its picture and its name, so a press anywhere on it picks the wallpaper
+    const card = (id: string, name: string, picture: string) => (
+      <Button key={`use-${id}`} label={name} plain onPress={() => pick($, id)}>
+        <Box flexDirection="column" alignItems="center" gap="xs">
+          {Svg === undefined ? null : <Svg source={picture} alt={`Vorschau von ${name}`} width={92} />}
+          <Text weight={id === now ? 'semibold' : undefined} dimColor={id !== now}>{id === now ? `✓ ${name}` : name}</Text>
+        </Box>
+      </Button>
+    )
 
+    // (kept low, with the settings in the top row: a strip taller than its window scrolls, and scrolled badly)
     return (
       <Box flexDirection="column" gap={1} paddingX={1} paddingY={1}>
         <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={1}>
@@ -187,50 +176,22 @@ export const register: Register = on => {
               </Box>
             ))}
           </Box>
-          <Button key="close" role="dismiss" label="Schließen" onPress={() => update($, isStripOpen, () => false)} />
+          <Box flexDirection="row" gap={1} alignItems="center">
+            <Select
+              key="veil"
+              label="Abdunklung"
+              value={String(strength)}
+              options={VEILS.map(v => ({ value: String(v), label: v === 0 ? 'Aus' : `${Math.round(v * 100)} %` }))}
+              onSelect={v => shade($, Number(v))}
+            />
+            <Button key="close" role="dismiss" label="Schließen" onPress={() => update($, isStripOpen, () => false)} />
+          </Box>
         </Box>
         <Box key="tiles" flexDirection="row" flexWrap="wrap" gap={1}>
           {THEMES.map(t => (
-            <Box key={`tile-${t.id}`} hover={{ scope: `tip-${t.id}` }} flexDirection="column" alignItems="center" gap="xs">
-              {Svg === undefined ? null : <Svg source={tileOf(t, t.id === now)} alt={`Vorschau von ${t.name}`} width={128} />}
-              <Button
-                key={`use-${t.id}`}
-                label={t.id === now ? `✓ ${t.name}` : t.name}
-                variant={t.id === now ? 'primary' : undefined}
-                dimColor={t.id !== now}
-                hover={{ dimColor: false }}
-                onPress={() => pick($, t.id)}
-              />
-            </Box>
+            <Box key={`tile-${t.id}`} hover={{ scope: `tip-${t.id}` }}>{card(t.id, t.name, tileOf(t, t.id === now))}</Box>
           ))}
-          <Box key="tile-off" flexDirection="column" alignItems="center" gap="xs">
-            {Svg === undefined ? null : <Svg source={BARE.replace('RING', now === 'off' ? '3' : '1.5')} alt="Kein Hintergrund" width={128} />}
-            <Button
-              key="off"
-              label={now === 'off' ? '✓ Kein Hintergrund' : 'Kein Hintergrund'}
-              variant={now === 'off' ? 'primary' : undefined}
-              dimColor={now !== 'off'}
-              hover={{ dimColor: false }}
-              onPress={() => pick($, 'off')}
-            />
-          </Box>
-        </Box>
-        <Box key="settings" flexDirection="row" flexWrap="wrap" gap={2} alignItems="center">
-          <Select
-            key="veil"
-            label="Abdunklung"
-            value={String(strength)}
-            options={VEILS.map(v => ({ value: String(v), label: v === 0 ? 'Aus' : `${Math.round(v * 100)} %` }))}
-            onSelect={v => shade($, Number(v))}
-          />
-          <Select
-            key="panels"
-            label="Flächen der App"
-            value={surfaces}
-            options={[{ value: 'solid', label: 'Normal' }, { value: 'clear', label: 'Durchsichtig (Test)' }]}
-            onSelect={v => surface($, v === 'clear' ? 'clear' : 'solid')}
-          />
-          {surfaces === 'clear' ? <Text dimColor>Hintergrund weg? Dann zurück auf „Normal“.</Text> : null}
+          <Box key="tile-off">{card('off', 'Kein Hintergrund', BARE.replace('RING', now === 'off' ? '3' : '1.5'))}</Box>
         </Box>
       </Box>
     )
