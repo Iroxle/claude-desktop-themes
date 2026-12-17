@@ -17,6 +17,18 @@
         "ascii",
         "claude-desktop"
       ]
+    },
+    {
+      "name": "clawd-spark",
+      "source": "./plugins/clawd-spark",
+      "description": "The Clawd live wallpaper, drawn through the app's own looks: works where the extension no longer loads",
+      "category": "appearance",
+      "tags": [
+        "themes",
+        "wallpaper",
+        "ascii",
+        "clawd"
+      ]
     }
   ]
 }

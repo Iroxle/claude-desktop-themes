@@ -1,0 +1,137 @@
+// The Clawd wallpaper with a spark that turns without a shader: the rays are plain shapes that CSS turns and
+// stretches, and an SVG filter reads them one grid cell at a time, so tiles light and go out as a ray passes.
+import { writeFileSync } from 'node:fs'
+import { hash, RAYS } from './font.mjs'
+
+const CELL = 22, TAU = Math.PI * 2
+const COLS = 72, ROWS = 45 // the picture is drawn for a window of this many cells, and cropped to any other
+const W = COLS * CELL, H = ROWS * CELL
+const CX = COLS * .8, CY = ROWS * .3
+const GLYPHS = 'St%;:X'
+const esc = ch => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;' })[ch] ?? ch
+const n = v => +v.toFixed(2)
+
+// The square of cells the spark can reach
+const SPAN = 28
+const X0 = (Math.floor(CX) - SPAN / 2) * CELL, Y0 = (Math.floor(CY) - SPAN / 2) * CELL, SIDE = SPAN * CELL
+
+// One ray, a cell wide at its foot and a third of one at its tip, drawn one unit long: scaleX gives it its length
+const FAT = .22 // (a cell is read at its middle alone, so each shape is this much fatter than the ray it stands for)
+let ray = `M0 ${-(.9 + FAT)}`
+for (let i = 1; i <= 10; i++) ray += `L${i / 10} ${n(-(.35 + FAT + .55 * (1 - i / 10) ** .7))}`
+for (let i = 10; i >= 0; i--) ray += `L${i / 10} ${n(.35 + FAT + .55 * (1 - i / 10) ** .7)}`
+ray += 'Z'
+const BEAT = n(Math.PI / 1.4) // seconds from a ray's shortest to its longest
+const rays = RAYS.map((len, k) => {
+  const deg = n(k * 360 / 11)
+  // (as sin(1.4 t + k): the stretch starts where that sine stands at t = 0)
+  const delay = n(-(((k + Math.PI / 2) / 1.4) % (2 * BEAT)))
+  return {
+    css: `@keyframes r${k}{from{transform:rotate(${deg}deg) scaleX(${n(len - .7 + FAT)})}to{transform:rotate(${deg}deg) scaleX(${n(len + .7 + FAT)})}}`
+      + `.r${k}{animation:r${k} ${BEAT}s steps(8) ${delay}s infinite alternate}`,
+    tag: `<path class="r${k}" d="${ray}" transform="rotate(${deg}) scale(${len} 1)"/>`,
+  }
+})
+
+// A glyph in every cell of the square: the mask shows the ones on lit tiles
+let glyphs = ''
+for (let y = 0; y < SPAN; y++) {
+  const xs = [], chars = []
+  for (let x = 0; x < SPAN; x++) {
+    xs.push(X0 + x * CELL + 11)
+    chars.push(esc(GLYPHS[Math.floor(hash(x, y, 7) * GLYPHS.length)]))
+  }
+  glyphs += `<text y="${Y0 + y * CELL + 12}" x="${xs.join(' ')}">${chars.join('')}</text>`
+}
+
+// Clawd
+const BODY = ['.#######.', '.#o###o#.', '#########', '.#######.']
+const LEGS = ['.#.#.#.#.', '#.#.#.#..']
+const clawdRow = (row, gy) => {
+  let out = '', xs = [], chars = '', eyeXs = [], eyeChars = ''
+  ;[...row].forEach((c, gx) => {
+    if (c === '.') return
+    const ch = GLYPHS[Math.floor(hash(gx + 997, gy, 7) * GLYPHS.length)]
+    out += `<use href="#${c === 'o' ? 'e' : 't'}" x="${gx * CELL}" y="${gy * CELL}"/>`
+    if (c === 'o') { eyeXs.push(gx * CELL + 11); eyeChars += esc(ch) } else { xs.push(gx * CELL + 11); chars += esc(ch) }
+  })
+  out += `<text class="k" y="${gy * CELL + 12}" x="${xs.join(' ')}">${chars}</text>`
+  if (eyeXs.length) out += `<text class="o" y="${gy * CELL + 12}" x="${eyeXs.join(' ')}">${eyeChars}</text>`
+  return out
+}
+const clawd = BODY.map(clawdRow).join('') + `<g class="la">${clawdRow(LEGS[0], 4)}</g><g class="lb" opacity="0">${clawdRow(LEGS[1], 4)}</g>`
+
+// Embers that rise and loose characters that glimmer
+let seed = 4711
+const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296)
+let embers = '', glints = ''
+for (let i = 0; i < 16; i++)
+  embers += `<rect class="m d${i % 8}" x="${n(rnd() * 100)}%" y="${n(rnd() * 100)}%" width="2.6" height="2.6" rx="1"/>`
+for (let i = 0; i < 22; i++) {
+  const ch = '<>()=$/*'[Math.floor(rnd() * 8)]
+  glints += `<text class="s d${i % 8}" x="${n(rnd() * 100)}%" y="${n(rnd() * 100)}%" opacity=".3">${esc(ch)}</text>`
+}
+const WALK_FROM = n(W * .2), WALK_TO = n(W * .9 - 9 * CELL), WALK_Y = (ROWS - 8) * CELL
+const delays = Array.from({ length: 8 }, (_, i) => `.d${i}{animation-delay:-${n(i * 4.37)}s}`).join('')
+
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">
+<style>
+text{font-family:monospace;font-weight:bold;font-size:13px;text-anchor:middle;dominant-baseline:central}
+.k{fill:#3b1d12;opacity:.85}.o{fill:#d97757}
+.s{fill:#d97757;animation:glint 4.8s ease-in-out infinite}
+@keyframes glint{0%,100%{opacity:.15}50%{opacity:.45}}
+.m{fill:#e9a083;opacity:.5;animation:rise 36s linear infinite}
+@keyframes rise{from{y:104%}to{y:-4%}}
+${delays}
+.halo{animation:halo 4.49s ease-in-out infinite}
+@keyframes halo{0%,100%{opacity:.25}50%{opacity:.35}}
+.spin{animation:spin 157.08s steps(1256) infinite}
+@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+${rays.map(r => r.css).join('\n')}
+.walk{animation:walk 18s linear infinite alternate}
+@keyframes walk{from{transform:translate(${WALK_FROM}px,${WALK_Y}px)}to{transform:translate(${WALK_TO}px,${WALK_Y}px)}}
+.la{animation:la .5s steps(1) infinite}.lb{animation:lb .5s steps(1) infinite}
+@keyframes la{0%{opacity:1}50%{opacity:0}100%{opacity:1}}
+@keyframes lb{0%{opacity:0}50%{opacity:1}100%{opacity:0}}
+</style>
+<defs>
+<radialGradient id="sky" cx="0.7" cy="0.3" r="1" gradientTransform="translate(0.7 0.3) scale(0.9 0.8) translate(-0.7 -0.3)">
+<stop offset="0" stop-color="#3a2219"/><stop offset="0.55" stop-color="#1f1714"/><stop offset="1" stop-color="#150f0d"/>
+</radialGradient>
+<linearGradient id="bands">
+<stop offset="0.16" stop-color="#ffffff" stop-opacity="0"/><stop offset="0.25" stop-color="#ffffff" stop-opacity="0.04"/><stop offset="0.35" stop-color="#ffffff" stop-opacity="0"/>
+<stop offset="0.66" stop-color="#ffffff" stop-opacity="0"/><stop offset="0.77" stop-color="#ffffff" stop-opacity="0.028"/><stop offset="0.88" stop-color="#ffffff" stop-opacity="0"/>
+</linearGradient>
+<radialGradient id="glow"><stop offset="0" stop-color="#d97757"/><stop offset="1" stop-color="#d97757" stop-opacity="0"/></radialGradient>
+<radialGradient id="fade" gradientUnits="userSpaceOnUse" cx="${n(CX * CELL)}" cy="${n(CY * CELL)}" r="264"><stop offset="0" stop-color="#1f1714" stop-opacity="0.05"/><stop offset="1" stop-color="#1f1714" stop-opacity="0.45"/></radialGradient>
+<pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M0 0.5H22M0.5 0V22" fill="none" stroke="#a0b4ff" stroke-opacity="0.05"/></pattern>
+<pattern id="tiles" width="22" height="22" patternUnits="userSpaceOnUse"><rect x="2" y="2" width="18" height="18" rx="3" fill="#d97757"/></pattern>
+<filter id="cells" filterUnits="userSpaceOnUse" x="${X0}" y="${Y0}" width="${SIDE}" height="${SIDE}">
+<feFlood x="${X0 + 10}" y="${Y0 + 10}" width="2" height="2" flood-color="#ffffff"/>
+<feComposite x="${X0}" y="${Y0}" width="22" height="22" operator="over"/>
+<feTile result="points"/>
+<feComposite in="SourceGraphic" in2="points" operator="in"/>
+<feMorphology operator="dilate" radius="10"/>
+</filter>
+<mask id="lit" maskUnits="userSpaceOnUse" x="${X0}" y="${Y0}" width="${SIDE}" height="${SIDE}">
+<g filter="url(#cells)"><g transform="translate(${n(CX * CELL)} ${n(CY * CELL)}) scale(${CELL})" fill="#ffffff"><g class="spin"><circle r="1.45"/>${rays.map(r => r.tag).join('')}</g></g></g>
+</mask>
+<rect id="t" x="2" y="2" width="18" height="18" rx="3" fill="#d97757"/>
+<rect id="e" x="2" y="2" width="18" height="18" rx="3" fill="#2a1a14"/>
+</defs>
+<rect width="100%" height="100%" fill="url(#sky)"/>
+<rect width="100%" height="100%" fill="url(#bands)"/>
+<rect width="100%" height="100%" fill="url(#grid)"/>
+<circle class="halo" cx="${n(CX * CELL)}" cy="${n(CY * CELL)}" r="264" fill="url(#glow)" opacity="0.3"/>
+<g mask="url(#lit)">
+<rect x="${X0}" y="${Y0}" width="${SIDE}" height="${SIDE}" fill="url(#tiles)"/>
+<g class="k">${glyphs}</g>
+<rect x="${X0}" y="${Y0}" width="${SIDE}" height="${SIDE}" fill="url(#fade)"/>
+</g>
+${glints}
+${embers}
+<g class="walk" transform="translate(${n((WALK_FROM + WALK_TO) / 2)} ${WALK_Y})" opacity="0.95">${clawd}</g>
+</svg>`
+if (svg.includes('\\')) throw new Error('a backslash in the scene')
+writeFileSync(process.argv[2], `// Generated by tools/scene-turning.mjs: the Clawd wallpaper as one SVG whose spark turns, with no shader.\nexport const SCENE = ${JSON.stringify(svg)}\n`)
+console.log('chars', svg.length)

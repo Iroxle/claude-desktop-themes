@@ -12,6 +12,12 @@ Themes for Claude Desktop, applied live. Pick one from a strip above the prompt 
 > `/themes-doctor` reports the same. On such a version, press **Remove extension** in `/themes` to take the files and
 > the `REACT_PROFILE` variable off the computer again.
 
+> **What does work there: `clawd-spark`.** This repository holds a second plugin,
+> [plugins/clawd-spark](plugins/clawd-spark), which draws the Clawd wallpaper through the app's own looks, with no
+> extension, no `REACT_PROFILE` and no restart. Install it with
+> `/plugin install clawd-spark --marketplace Iroxle/claude-desktop-themes`. It holds that one wallpaper, not the
+> other themes of this mod.
+
 [![Switching themes with /themes in Claude Desktop](https://github.com/user-attachments/assets/0942815f-1ba0-4f46-9720-844bc9de81c1)](https://github.com/user-attachments/assets/0942815f-1ba0-4f46-9720-844bc9de81c1)
 
 ## Live ASCII wallpapers
