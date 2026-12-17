@@ -35,12 +35,12 @@ While this repository is private, the computer has to be signed in to GitHub for
 
 - **`/themes`** opens the picker above the prompt box. Press a picture or a name to switch wallpapers; the new one
   fades in over about a second.
-- **Abdunklung** (dimming) lays the page color over the scene so the text stays easy to read. It goes from off to
-  60 % and starts at 30 %.
-- **Kein Hintergrund** (no wallpaper) brings back the app's own look.
+- **Dimming** lays the page color over the scene so the text stays easy to read. It goes from off to 60% and
+  starts at 30%.
+- **No wallpaper** brings back the app's own look.
 - Your choice is saved and applies to later sessions too.
 
-Each wallpaper brings a matching color palette for the app. The picker's own labels are in German.
+Each wallpaper brings a matching color palette for the app.
 
 ## How it works
 

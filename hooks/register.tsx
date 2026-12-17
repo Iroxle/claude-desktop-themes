@@ -72,12 +72,12 @@ const pick = async ($: EngineInterface, id: string) => {
   if (id === 'off') {
     // (the person's own ask: the one time a mod may clear the theme)
     await $.theme.clear()
-    $.ui.toast('Hintergrund aus')
+    $.ui.toast('Wallpaper off')
 
     return
   }
   await wear($, id)
-  $.ui.toast(`Hintergrund: ${THEMES.find(t => t.id === id)?.name ?? id}`)
+  $.ui.toast(`Wallpaper: ${THEMES.find(t => t.id === id)?.name ?? id}`)
 }
 
 const shade = async ($: EngineInterface, value: number) => {
@@ -97,7 +97,7 @@ const BARE = '<svg xmlns="http://www.w3.org/2000/svg" width="144" height="90" vi
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'themes', description: 'Einen Hintergrund für die Claude-App auswählen' })
+    await $.command.register({ name: 'themes', description: 'Pick a wallpaper for the Claude app' })
     const saved = await $.store.get('current').catch(() => undefined)
     const savedVeil = await $.store.get('veil').catch(() => undefined)
     const id = saved === 'off' || THEMES.some(t => t.id === saved) ? String(saved) : FIRST
@@ -118,7 +118,7 @@ export const register: Register = on => {
   on('command.run', { command: 'themes' }, async $ => {
     const isOpen = await update($, isStripOpen, was => !was)
 
-    return { text: isOpen ? 'Die Auswahl der Hintergründe ist über dem Eingabefeld geöffnet.' : 'Auswahl geschlossen.' }
+    return { text: isOpen ? 'Wallpaper picker opened above the prompt.' : 'Wallpaper picker closed.' }
   })
 
   on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
@@ -156,7 +156,7 @@ export const register: Register = on => {
     const card = (id: string, name: string, picture: string) => (
       <Button key={`use-${id}`} label={name} plain onPress={() => pick($, id)}>
         <Box flexDirection="column" alignItems="center" gap="xs">
-          {Svg === undefined ? null : <Svg source={picture} alt={`Vorschau von ${name}`} width={92} />}
+          {Svg === undefined ? null : <Svg source={picture} alt={`Preview of ${name}`} width={92} />}
           <Text weight={id === now ? 'semibold' : undefined} dimColor={id !== now}>{id === now ? `✓ ${name}` : name}</Text>
         </Box>
       </Button>
@@ -168,9 +168,9 @@ export const register: Register = on => {
         <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={1}>
           {/* what is worn, and under the pointer the wallpaper it rests on */}
           <Box flexDirection="row" flexShrink={1} gap={1} alignItems="center">
-            <Text weight="semibold">Hintergründe</Text>
+            <Text weight="semibold">Wallpapers</Text>
             <Text dimColor>·</Text>
-            <Text weight="semibold">{worn === undefined ? 'Keiner' : worn.name}</Text>
+            <Text weight="semibold">{worn === undefined ? 'None' : worn.name}</Text>
             {THEMES.map(t => (
               <Box key={`tip-${t.id}`} display="none" hover={{ scope: `tip-${t.id}`, display: 'flex' }} flexShrink={1}>
                 <Text dimColor italic wrap="truncate-end">{`—  ${t.name}: ${t.tagline}`}</Text>
@@ -180,19 +180,19 @@ export const register: Register = on => {
           <Box flexDirection="row" gap={1} alignItems="center">
             <Select
               key="veil"
-              label="Abdunklung"
+              label="Dimming"
               value={String(strength)}
-              options={VEILS.map(v => ({ value: String(v), label: v === 0 ? 'Aus' : `${Math.round(v * 100)} %` }))}
+              options={VEILS.map(v => ({ value: String(v), label: v === 0 ? 'Off' : `${Math.round(v * 100)}%` }))}
               onSelect={v => shade($, Number(v))}
             />
-            <Button key="close" role="dismiss" label="Schließen" onPress={() => update($, isStripOpen, () => false)} />
+            <Button key="close" role="dismiss" label="Close" onPress={() => update($, isStripOpen, () => false)} />
           </Box>
         </Box>
         <Box key="tiles" flexDirection="row" flexWrap="wrap" gap={1}>
           {THEMES.map(t => (
             <Box key={`tile-${t.id}`} hover={{ scope: `tip-${t.id}` }}>{card(t.id, t.name, tileOf(t, t.id === now))}</Box>
           ))}
-          <Box key="tile-off">{card('off', 'Kein Hintergrund', BARE.replace('RING', now === 'off' ? '3' : '1.5'))}</Box>
+          <Box key="tile-off">{card('off', 'No wallpaper', BARE.replace('RING', now === 'off' ? '3' : '1.5'))}</Box>
         </Box>
       </Box>
     )
