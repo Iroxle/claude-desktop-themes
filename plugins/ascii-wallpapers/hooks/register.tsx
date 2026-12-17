@@ -21,7 +21,8 @@ const mix = (a: string, b: string, k: number) =>
   }).join('')
 
 // A wallpaper's palette, from its page, text and accent colors. One that the app would not paint is left out,
-// so the scene still shows over the app's own colors.
+// so the scene still shows over the app's own colors. The first surface color is the wallpaper's `dock`: the app
+// paints the bar that holds the prompt box in it, and the scene ends in that same color.
 const paletteOf = (t: Wallpaper) => {
   const [page, text, accent] = t.colors
   const words = { 'text-primary': text, 'text-secondary': mix(text, page, 0.2), 'text-muted': mix(text, page, 0.35) }
@@ -30,11 +31,11 @@ const paletteOf = (t: Wallpaper) => {
     const { theme, problems } = makeColors(t.isLight
       ? {
           label: t.name, only: 'light', roles: { accent },
-          light: { gray: { anchors: { 'surface-0': page, 'surface-1': mix(page, '#ffffff', 0.35), 'surface-2': mix(page, '#ffffff', 0.7), ...words } } },
+          light: { gray: { anchors: { 'surface-0': page, 'surface-1': t.dock, 'surface-2': mix(page, '#ffffff', 0.7), ...words } } },
         }
       : {
           label: t.name, only: 'dark', roles: { accent },
-          dark: { gray: { anchors: { 'surface-0': page, 'surface-1': mix(page, text, 0.03), 'surface-2': mix(page, text, 0.06), 'surface-3': mix(page, text, 0.09), ...words } } },
+          dark: { gray: { anchors: { 'surface-0': page, 'surface-1': t.dock, 'surface-2': mix(page, text, 0.06), 'surface-3': mix(page, text, 0.09), ...words } } },
         })
 
     return problems.some(line => line.startsWith("Desktop won't paint")) ? undefined : theme

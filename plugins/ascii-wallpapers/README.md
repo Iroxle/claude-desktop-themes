@@ -6,8 +6,10 @@ fireflies, neon rain, sakura at dusk, a snow cabin and a rocket's voyage. Type `
 prompt shows them all: press one to wear it. The strip also sets how strongly the page color lies over the scene
 (so the words stay easy to read) and turns the wallpaper off. The choice is kept for later sessions.
 
-The bar that holds the prompt box, like the app's other surfaces, is the app's own and stays as the app paints
-it: the one way to ask the app for clear surfaces is its glass, and on the Windows app glass hid the whole scene.
+The bar that holds the prompt box is the app's own surface, painted over the bottom of the scene, and the app
+has no working way to make it clear on Windows: its glass hid the whole scene there. So each scene ends in a foot
+of that surface's exact color, with the scene fading into it, and the picture is pinned to the bottom of the
+window. The bar and the foot then read as one calm ground under the scene, not as a band cut across it.
 
 It needs no extension, no `REACT_PROFILE` and no restart: each wallpaper is a look the app draws itself, set when a
 session starts.

@@ -9,10 +9,16 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { loadScenes } from './kit.mjs'
-import { THEMES } from './themes.mjs'
+import { THEMES, dockOf } from './themes.mjs'
 
 export const CELL = 22, COLS = 72, ROWS = 45
 export const W = COLS * CELL, H = ROWS * CELL
+// The scene itself fills the rows above the foot. The app paints the bar that holds the prompt box over the
+// bottom of the window, in its surface color; the last rows are that same color, with the scene fading into it,
+// so the bar does not cut through the scene. (The picture is pinned to the window's bottom edge for this.)
+export const LAND = ROWS - 4, FADE = 3
+export const footOf = dock => `<rect y="${(LAND - FADE) * CELL}" width="${W}" height="${FADE * CELL}" fill="url(#foot)"/><rect y="${LAND * CELL}" width="${W}" height="${H - LAND * CELL}" fill="${dock}"/>`
+export const footDef = dock => `<linearGradient id="foot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${dock}" stop-opacity="0"/><stop offset="1" stop-color="${dock}"/></linearGradient>`
 const HORIZON = 120, DT = 0.1
 const K = loadScenes()
 const n = v => +(+v).toFixed(2)
@@ -206,12 +212,12 @@ export const bake = id => {
   // The dots `rising` draws are marks that climb the window: found here, left out of the cells, and drawn as marks
   const risers = new Map()
   K.hooks.rising = (own, x, y, t, v, odds) => { risers.set(`${v}|${odds}`, { v, odds }); return false }
-  const cellAt = (x, y, t) => scene.cell?.(x, y, COLS, ROWS, t)
+  const cellAt = (x, y, t) => scene.cell?.(x, y, COLS, LAND, t)
 
   // cells: what stays, what swings in strength, what comes and goes
   const still = [], swings = [], blinks = []
   const LOOK = [0, 0.37, 0.91, 1.7, 2.9, 4.3, 6.1, 8.8, 13.3, 21.7, 34.1, 55.5]
-  for (let y = 0; y < ROWS; y++)
+  for (let y = 0; y < LAND; y++)
     for (let x = 0; x < COLS; x++) {
       const seen = LOOK.map(t => cellAt(x, y, t))
       if (seen.every(c => !c)) continue
@@ -287,7 +293,7 @@ export const bake = id => {
     K.hooks.rising = (own, x, y, t, v2, odds2) => v2 === v && odds2 === odds
     const columns = new Map()
     let style
-    for (let y = 0; y < ROWS; y++)
+    for (let y = 0; y < LAND; y++)
       for (let x = 0; x < COLS; x++) {
         const c = cellAt(x, y, 0)
         K.hooks.rising = () => false
@@ -321,7 +327,7 @@ export const bake = id => {
   // sprites: each one followed by its key through the two minutes
   const tracks = new Map()
   ts.forEach((t, i) => {
-    for (const s of scene.sprites?.(COLS, ROWS, t) ?? []) {
+    for (const s of scene.sprites?.(COLS, LAND, t) ?? []) {
       if (!tracks.has(s.key)) tracks.set(s.key, { key: s.key, at: [] })
       tracks.get(s.key).at[i] = s
     }
@@ -485,18 +491,19 @@ export const bake = id => {
   K.hooks.rising = undefined
 
   const glowDefs = [...glows].map(([color, gid]) => `<radialGradient id="${gid}"><stop offset="0" stop-color="${color}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`).join('')
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMax slice">
 <style>
 text{font-family:monospace;font-weight:bold;font-size:13px;text-anchor:middle;dominant-baseline:central}
 .veil{animation:veil .9s ease-out}@keyframes veil{from{opacity:1}}
 ${rules.join('\n')}
 </style>
-<defs>${sky(theme.sky)}${theme.bands ? bands(theme.bands) : ''}${glowDefs}${ink.defs()}
+<defs>${sky(theme.sky)}${theme.bands ? bands(theme.bands) : ''}${footDef(dockOf(theme))}${glowDefs}${ink.defs()}
 <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M0 0.5H22M0.5 0V22" fill="none" stroke="#a0b4ff" stroke-opacity="0.05"/></pattern></defs>
 <rect width="${W}" height="${H}" fill="url(#sky)"/>${theme.bands ? `<rect width="${W}" height="${H}" fill="url(#bands)"/>` : ''}
 <rect width="${W}" height="${H}" fill="url(#grid)"/>
 ${body}
 <rect id="veil" class="veil" width="${W}" height="${H}" fill="${theme.colors[0]}" opacity="0"/>
+${footOf(dockOf(theme))}
 </svg>`
   if (svg.includes('\\')) throw new Error(`${id}: a backslash in the scene`)
   return { svg, thumb: thumbOf(theme, small), notes: [`${svg.length} characters`, `${still.length} still, ${swings.length} swinging, ${blinks.length} blinking cells`, `${tracks.size} sprites`, ...notes] }
@@ -519,7 +526,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   // hooks/themes.ts: every wallpaper with its scene, in the picker's order
   const name = id => id.replace(/-(.)/g, (_, c) => c.toUpperCase())
-  const list = THEMES.map(t => `  { id: ${JSON.stringify(t.id)}, name: ${JSON.stringify(t.name)}, tagline: ${JSON.stringify(t.tagline)}, colors: ${JSON.stringify(t.colors)}, isLight: ${Boolean(t.light)}, scene: ${name(t.id)}.SCENE, thumb: ${name(t.id)}.THUMB },`)
+  const list = THEMES.map(t => `  { id: ${JSON.stringify(t.id)}, name: ${JSON.stringify(t.name)}, tagline: ${JSON.stringify(t.tagline)}, colors: ${JSON.stringify(t.colors)}, dock: ${JSON.stringify(dockOf(t))}, isLight: ${Boolean(t.light)}, scene: ${name(t.id)}.SCENE, thumb: ${name(t.id)}.THUMB },`)
   writeFileSync(join(out, '..', 'themes.ts'), `// Generated by tools/bake.mjs from tools/themes.mjs.
 ${THEMES.map(t => `import * as ${name(t.id)} from './scenes/${t.id}'`).join('\n')}
 
@@ -528,6 +535,8 @@ export type Wallpaper = {
   name: string
   tagline: string
   colors: readonly [page: string, text: string, accent: string]
+  // the app's surface color under this wallpaper, which its scene ends in
+  dock: string
   isLight: boolean
   scene: string
   thumb: string

@@ -3,6 +3,14 @@
 // scene that is drawn by its own script, not baked from the original's code.
 const live = (id, name, tagline, colors, sky, bands = 0, more = {}) => ({ id, name, tagline, colors, sky, bands, ...more })
 
+const mix = (a, b, k) => '#' + [1, 3, 5].map(i => {
+  const x = parseInt(a.slice(i, i + 2), 16), y = parseInt(b.slice(i, i + 2), 16)
+  return Math.round(x + (y - x) * k).toString(16).padStart(2, '0')
+}).join('')
+// The color of the app's surfaces under this wallpaper, the bar that holds the prompt box among them. The app
+// paints that bar over the scene, so the scene ends in this same color and the two read as one foot.
+export const dockOf = t => (t.light ? mix(t.colors[0], '#ffffff', 0.35) : mix(t.colors[0], t.colors[1], 0.03))
+
 export const THEMES = [
   live('clawd', 'Clawd', 'A turning orange spark, drifting embers, Clawd on patrol',
     ['#1f1714', '#f2e6df', '#d97757'], 'radial-gradient(90% 80% at 70% 30%, #3a2219, #1f1714 55%, #150f0d)', 0.04, { custom: true }),
