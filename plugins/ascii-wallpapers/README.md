@@ -27,8 +27,9 @@ If `themes-for-claude` is installed, uninstall it first: both answer `/themes`.
 The original scenes are code that the extension ran on a canvas, thirty times a second. The app's own backdrop
 takes no code, only an SVG. `tools/bake.mjs` therefore runs each scene of `extension/src/scenes` for two minutes of
 its time, measures how every thing in it moves (a drift that wraps, a swing, a blink, a change of frame), and writes
-an SVG whose shapes CSS moves the same way. `tools/clawd.mjs` draws the Clawd scene by hand, since its spark turns
-through an SVG filter.
+an SVG whose shapes CSS moves the same way. `tools/clawd.mjs` draws the Clawd scene by hand: its eleven rays share
+one length and swell one after the other, so the picture repeats after an eleventh of a turn, and each cell of the
+spark needs only its on and off times within those fourteen seconds.
 
 ```bash
 node tools/bake.mjs
@@ -46,6 +47,7 @@ Both write `hooks/scenes/<id>.ts`; the first also writes `hooks/themes.ts`.
 - A thing with many drawings, such as a koi that turns as it swims, shows eight of them.
 - What comes and goes at chance moments, such as a shooting star, repeats in a loop of under a minute.
 - The cells are one size, the pace is the original's own, and the scene does not answer to tool calls.
+- Clawd's spark has rays of one length that swell in turn, where the original's have eleven lengths of their own.
 - The scenes go without the app's glass, which hid a whole scene on the Windows app; the strip's own setting
   dims the scene instead, everywhere and not only behind the conversation.
 
