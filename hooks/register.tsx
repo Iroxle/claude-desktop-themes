@@ -46,34 +46,64 @@ const confirmRemove = atom({ plugin: 'themes-for-claude', key: 'confirmRemove' }
 // Paths join with the separator the base path already uses: Windows paths hold a backslash, macOS ones never do
 const join = (base: string, ...parts: string[]) => [base, ...parts].join(base.includes('\\') ? '\\' : '/')
 
-// Newer Windows installs keep their data in %LOCALAPPDATA%\Claude-Data\<package id>; the one in use holds
-// Local State (the folder can also be there empty, beside a %APPDATA%\Claude still in use)
-const claudeData = async ($: EngineInterface) => {
+const subfolders = async ($: EngineInterface, dir: string) =>
+  (await $.fs.exists(dir)) ? (await $.fs.list(dir)).filter(d => d.kind !== 'file').map(d => join(dir, d.name)) : []
+
+// Windows keeps Claude Desktop's data in one of several folders, by how it was installed: %APPDATA%\Claude,
+// %LOCALAPPDATA%\Claude-Data\<package id>, or (a Store or MSIX install) either of them under
+// %LOCALAPPDATA%\Packages\<package>\LocalCache. A folder Claude Desktop has used holds Local State, and the one
+// it wrote last is listed first. An install left over from before can hold one too, so the mod writes to each:
+// a guess at the one in use is what leaves the themes unpainted.
+const windowsData = async ($: EngineInterface, appData: string) => {
   const local = await $.env.get('LOCALAPPDATA')
-  const root = local && join(local, 'Claude-Data')
-  if (!root || !(await $.fs.exists(root))) return undefined
-  for (const d of await $.fs.list(root))
-    if (d.kind !== 'file' && (await $.fs.exists(join(root, d.name, 'Local State')))) return join(root, d.name)
-  return undefined
-}
-
-// home: where the person's own themes folder is (empty when unknown); userData: Claude Desktop's own data folder;
-// undefined: neither Windows nor macOS with Claude Desktop
-type Host = { os: 'windows' | 'macos'; home: string; userData: string }
-const hostOf = async ($: EngineInterface): Promise<Host | undefined> => {
-  const appData = await $.env.get('APPDATA')
-  if (appData) {
-    const userData = (await claudeData($).catch(() => undefined)) ?? join(appData, 'Claude')
-    return { os: 'windows', home: (await $.env.get('USERPROFILE')) ?? '', userData }
+  const dirs = [join(appData, 'Claude')]
+  if (local) {
+    dirs.push(...await subfolders($, join(local, 'Claude-Data')).catch(() => []))
+    const packages = (await subfolders($, join(local, 'Packages')).catch(() => [])).filter(d => /claude/i.test(d.slice(local.length)))
+    for (const pack of packages) {
+      dirs.push(join(pack, 'LocalCache', 'Roaming', 'Claude'))
+      dirs.push(...await subfolders($, join(pack, 'LocalCache', 'Local', 'Claude-Data')).catch(() => []))
+    }
   }
-  const home = await $.env.get('HOME')
-  const userData = home && join(home, ...MAC_SUPPORT, 'Claude')
-  return userData && (await $.fs.exists(userData)) ? { os: 'macos', home: home!, userData } : undefined
+  const used: { dir: string; at: number }[] = []
+  for (const dir of dirs) {
+    if (!(await $.fs.exists(join(dir, 'Local State')).catch(() => false))) continue
+    const state = (await $.fs.list(dir).catch(() => [])).find(f => f.name === 'Local State')
+    used.push({ dir, at: state?.mtimeMs ?? 0 })
+  }
+  // (none: Claude Desktop has yet to write one, and %APPDATA%\Claude is where a plain install will)
+  return used.length ? used.sort((a, b) => b.at - a.at).map(u => u.dir) : [join(appData, 'Claude')]
 }
 
-const slot = async ($: EngineInterface) => {
-  const host = await hostOf($)
-  return host && join(host.userData, ...SLOT)
+// home: where the person's own themes folder is (empty when unknown); userData: every data folder Claude Desktop
+// may be using, the likeliest first; undefined: neither Windows nor macOS with Claude Desktop
+type Host = { os: 'windows' | 'macos'; home: string; userData: string[] }
+// (kept between calls, since a tool call asks several times a second; /themes, an install and a removal look again)
+let known: Host | undefined
+let isHostKnown = false
+const hostOf = async ($: EngineInterface, isFresh = false): Promise<Host | undefined> => {
+  if (isHostKnown && !isFresh) return known
+  const appData = await $.env.get('APPDATA')
+  if (appData) known = { os: 'windows', home: (await $.env.get('USERPROFILE')) ?? '', userData: await windowsData($, appData) }
+  else {
+    const home = await $.env.get('HOME')
+    const userData = home && join(home, ...MAC_SUPPORT, 'Claude')
+    known = userData && (await $.fs.exists(userData)) ? { os: 'macos', home: home!, userData: [userData] } : undefined
+  }
+  isHostKnown = true
+  return known
+}
+
+// every folder the extension goes into
+const slots = async ($: EngineInterface, isFresh = false) =>
+  ((await hostOf($, isFresh))?.userData ?? []).map(dir => join(dir, ...SLOT))
+const hasOurs = async ($: EngineInterface, dir: string) =>
+  String(await $.fs.read(join(dir, 'manifest.json')).catch(() => '')).includes('"theme.js"')
+// the folders that hold the extension now: where a theme and its events are written
+const installed = async ($: EngineInterface, isFresh = false) => {
+  const dirs: string[] = []
+  for (const dir of await slots($, isFresh)) if (await hasOurs($, dir)) dirs.push(dir)
+  return dirs
 }
 const agentFile = (host: Host) => join(host.home, 'Library', 'LaunchAgents', `${AGENT}.plist`)
 const AGENT_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
@@ -139,18 +169,19 @@ let state: State = 'idle'
 const signal = ($: EngineInterface, kind: '' | 'tool' | 'error' | 'done', tool = '', now: State = state) => {
   state = now
   void (async () => {
-    const dir = await slot($)
-    if (dir) await $.fs.write(join(dir, 'event.json'), JSON.stringify({ n: ++n, kind, tool, state, at: Date.now() }))
+    const event = JSON.stringify({ n: ++n, kind, tool, state, at: Date.now() })
+    for (const dir of await installed($)) await $.fs.write(join(dir, 'event.json'), event).catch(() => {})
   })().catch(() => {})
 }
 
 const check = async ($: EngineInterface) => {
-  const dir = await slot($)
-  const manifest = dir ? await $.fs.read(join(dir, 'manifest.json')).catch(() => '') : ''
+  const all = await slots($, true)
+  const have = await installed($)
   // setx and launchctl setenv reach only processes started after them, so REACT_PROFILE shows here once Claude Desktop restarted
   const loaded = (await $.env.get('REACT_PROFILE')) === '1'
-  await update($, setup, was => !String(manifest).includes('"theme.js"') ? 'missing'
-    : loaded && was !== 'restart' ? 'ready' : 'restart')
+  await update($, setup, was => !have.length ? 'missing' : loaded && was !== 'restart' ? 'ready' : 'restart')
+  // a data folder that came since the install (an update moved Claude Desktop's data) gets the extension too
+  if (have.length && have.length < all.length) await copyInto($, all.filter(dir => !have.includes(dir))).catch(() => {})
 }
 
 // theme.js: the mod's scenes (the person's own load on their own, see pick)
@@ -181,14 +212,18 @@ const withOurs = async ($: EngineInterface, dir: string) => {
 
 // after a mod update: its scenes into theme.js, its entries into the manifest; the page loads both at start
 const rebuild = async ($: EngineInterface) => {
-  const dir = await slot($)
-  if (!dir || (await read($, setup)) === 'missing') return
-  const now = async (f: string) => String(await $.fs.read(join(dir, f)).catch(() => ''))
-  const js = await build($), manifest = await withOurs($, dir)
-  if ((await now('theme.js')) === js && JSON.stringify(JSON.parse(await now('manifest.json'))) === JSON.stringify(JSON.parse(manifest))) return
-  await $.fs.write(join(dir, 'theme.js'), js)
-  await $.fs.write(join(dir, 'manifest.json'), manifest)
-  $.ui.toast('The extension is updated. Restart Claude Desktop to see the changes.')
+  if ((await read($, setup)) === 'missing') return
+  const js = await build($)
+  let isChanged = false
+  for (const dir of await installed($)) {
+    const now = async (f: string) => String(await $.fs.read(join(dir, f)).catch(() => ''))
+    const manifest = await withOurs($, dir)
+    if ((await now('theme.js')) === js && JSON.stringify(JSON.parse(await now('manifest.json'))) === JSON.stringify(JSON.parse(manifest))) continue
+    await $.fs.write(join(dir, 'theme.js'), js)
+    await $.fs.write(join(dir, 'manifest.json'), manifest)
+    isChanged = true
+  }
+  if (isChanged) $.ui.toast('The extension is updated. Restart Claude Desktop to see the changes.')
 }
 
 // REACT_PROFILE=1 for the apps started from now on, and after the next login
@@ -210,17 +245,25 @@ const clearProfile = async ($: EngineInterface, host: Host) => {
   return exitCode === 0
 }
 
+// the extension into each of these folders; what a folder already wears stays
+const copyInto = async ($: EngineInterface, dirs: string[]) => {
+  const js = await build($)
+  for (const dir of dirs) {
+    await $.fs.write(join(dir, 'theme.js'), js)
+    if (!(await $.fs.exists(join(dir, 'theme.json')))) await $.fs.write(join(dir, 'theme.json'), '{}')
+    if (!(await $.fs.exists(join(dir, 'event.json')))) await $.fs.write(join(dir, 'event.json'), '{}')
+    await $.fs.write(join(dir, 'manifest.json'), await withOurs($, dir))
+  }
+}
+
 const install = async ($: EngineInterface) => {
-  const host = await hostOf($)
-  const dir = await slot($)
-  if (!host || !dir) {
+  const host = await hostOf($, true)
+  const dirs = await slots($)
+  if (!host || !dirs.length) {
     $.ui.toast('Only Windows and macOS are supported for now.')
     return
   }
-  await $.fs.write(join(dir, 'theme.js'), await build($))
-  if (!(await $.fs.exists(join(dir, 'theme.json')))) await $.fs.write(join(dir, 'theme.json'), '{}')
-  if (!(await $.fs.exists(join(dir, 'event.json')))) await $.fs.write(join(dir, 'event.json'), '{}')
-  await $.fs.write(join(dir, 'manifest.json'), await withOurs($, dir))
+  await copyInto($, dirs)
   const exitCode = await setProfile($, host)
   await update($, setup, () => 'restart')
   $.ui.toast(exitCode === 0
@@ -243,50 +286,62 @@ export const withoutOurs = (m: Manifest): Manifest | undefined => {
 }
 
 const remove = async ($: EngineInterface) => {
-  const host = await hostOf($)
-  const dir = await slot($)
+  const host = await hostOf($, true)
+  const dirs = await slots($)
   await update($, confirmRemove, () => false)
-  if (!host || !dir) return $.ui.toast('Claude Desktop\'s data folder was not found, so there is nothing to remove here.')
-  let manifest: Manifest | undefined
-  try {
-    manifest = JSON.parse(String(await $.fs.read(join(dir, 'manifest.json'))))
-  } catch {}
-  // an unreadable manifest may still belong to another mod: then delete only our files, never the folder
-  const rest = manifest && withoutOurs(manifest)
-  let exitCode: number | null
-  let cleared = true
-  if (!manifest || rest) {
-    if (rest) await $.fs.write(join(dir, 'manifest.json'), JSON.stringify(rest, null, 2))
-    const files = ['theme.js', ...OURS].map(f => join(dir, ...f.split('/')))
-    // (del expands the scenes/*.js pattern itself; rm takes the scene files by name, as the folder holds no other)
-    const scenes = join(dir, 'scenes')
-    const ownScenes = host.os === 'macos' && (await $.fs.exists(scenes))
-      ? (await $.fs.list(scenes)).filter(f => f.kind === 'file' && f.name.endsWith('.js')).map(f => join(scenes, f.name)) : []
-    ;({ exitCode } = await $.process.run(host.os === 'windows'
-      ? ['cmd', '/c', 'del', '/q', ...files]
-      : ['rm', '-f', '--', ...files.filter(f => !f.endsWith('*.js')), ...ownScenes]))
-  } else {
-    cleared = await clearProfile($, host)
-    ;({ exitCode } = await $.process.run(host.os === 'windows' ? ['cmd', '/c', 'rmdir', '/s', '/q', dir] : ['rm', '-rf', dir]))
+  if (!host || !dirs.length) return $.ui.toast('Claude Desktop\'s data folder was not found, so there is nothing to remove here.')
+  let failed: string | undefined
+  let isShared = false
+  for (const dir of dirs) {
+    if (!(await $.fs.exists(join(dir, 'manifest.json')).catch(() => false)) && !(await $.fs.exists(join(dir, 'theme.js')).catch(() => false))) continue
+    let manifest: Manifest | undefined
+    try {
+      manifest = JSON.parse(String(await $.fs.read(join(dir, 'manifest.json'))))
+    } catch {}
+    // an unreadable manifest may still belong to another mod: then delete only our files, never the folder
+    const rest = manifest && withoutOurs(manifest)
+    let exitCode: number | null
+    if (!manifest || rest) {
+      isShared = true
+      if (rest) await $.fs.write(join(dir, 'manifest.json'), JSON.stringify(rest, null, 2))
+      const files = ['theme.js', ...OURS].map(f => join(dir, ...f.split('/')))
+      // (del expands the scenes/*.js pattern itself; rm takes the scene files by name, as the folder holds no other)
+      const scenes = join(dir, 'scenes')
+      const ownScenes = host.os === 'macos' && (await $.fs.exists(scenes))
+        ? (await $.fs.list(scenes)).filter(f => f.kind === 'file' && f.name.endsWith('.js')).map(f => join(scenes, f.name)) : []
+      ;({ exitCode } = await $.process.run(host.os === 'windows'
+        ? ['cmd', '/c', 'del', '/q', ...files]
+        : ['rm', '-f', '--', ...files.filter(f => !f.endsWith('*.js')), ...ownScenes]))
+    } else {
+      ;({ exitCode } = await $.process.run(host.os === 'windows' ? ['cmd', '/c', 'rmdir', '/s', '/q', dir] : ['rm', '-rf', dir]))
+    }
+    if (exitCode !== 0) failed ??= dir
   }
+  // (another mod still in a slot needs REACT_PROFILE, so it stays)
+  const cleared = isShared || (await clearProfile($, host))
+  await hostOf($, true)
   await update($, setup, () => 'missing')
   await update($, current, () => 'claude')
-  $.ui.toast(exitCode !== 0 ? `Could not remove every file. Delete them by hand in ${dir}`
+  $.ui.toast(failed ? `Could not remove every file. Delete them by hand in ${failed}`
     : !cleared ? `Extension removed, but REACT_PROFILE is still set. ${UNSET[host.os]}, then restart Claude Desktop.`
     : 'Extension removed. Restart Claude Desktop; then you can uninstall the plugin.')
 }
 
 const pick = async ($: EngineInterface, t: Theme) => {
-  const dir = await slot($)
-  if (!dir) return
+  const dirs = await installed($)
+  if (!dirs.length) return
   const css = async (name: string) => String(await $.fs.read(`${$.plugin.root}/themes/${name}.css`).catch(() => ''))
   const wall = t.wallpaper ? await css('_wallpaper') : ''
   // the person's own scene: copied in as a module beside theme.js, a new ?v= each time the file changes
   const own = t.wallpaper && Object.hasOwn(sceneAt, t.id) ? await mineDir($) : undefined
-  if (own) await $.fs.write(join(dir, 'scenes', `${t.id}.js`), sceneModule(String(await $.fs.read(join(own, `${t.id}.js`)))))
-  await $.fs.write(join(dir, 'theme.json'), fileOf(t, `${await css('_base')}\n${wall}\n${t.css ?? (await css(t.id))}`,
+  const scene = own ? sceneModule(String(await $.fs.read(join(own, `${t.id}.js`)))) : undefined
+  const file = fileOf(t, `${await css('_base')}\n${wall}\n${t.css ?? (await css(t.id))}`,
     { motion: await read($, motion), speed: await read($, speed), cell: await read($, cell), veil: await read($, veil) },
-    own ? `scenes/${t.id}.js?v=${sceneAt[t.id]}` : undefined))
+    own ? `scenes/${t.id}.js?v=${sceneAt[t.id]}` : undefined)
+  for (const dir of dirs) {
+    if (scene !== undefined) await $.fs.write(join(dir, 'scenes', `${t.id}.js`), scene)
+    await $.fs.write(join(dir, 'theme.json'), file)
+  }
   await update($, current, () => t.id)
   $.ui.toast(`Theme: ${t.name}`)
 }
@@ -296,6 +351,47 @@ const relook = async ($: EngineInterface, set: () => Promise<unknown>) => {
   await set()
   const now = await active($)
   if (now?.wallpaper) await pick($, now)
+}
+
+// /themes-doctor: what is on this computer, line by line, and what it means for the themes. It changes nothing.
+const doctor = async ($: EngineInterface) => {
+  const host = await hostOf($, true)
+  if (!host) return 'themes-for-claude doctor\nNo Claude Desktop data folder found: neither Windows (%APPDATA%) nor macOS with Claude Desktop.'
+  const out = [`themes-for-claude doctor (${host.os})`]
+  const profile = await $.env.get('REACT_PROFILE')
+  out.push(`REACT_PROFILE in this session: ${profile ?? 'not set'}`)
+  const run = async (argv: string[]) => {
+    const { exitCode, stdout } = await $.process.run(argv)
+    return exitCode === 0 ? stdout.trim() : ''
+  }
+  if (host.os === 'windows') {
+    const saved = await run(['reg', 'query', 'HKCU\\Environment', '/v', 'REACT_PROFILE']).catch(() => '')
+    out.push(`REACT_PROFILE saved for your Windows account: ${/REACT_PROFILE\s+REG_\w+\s+1\b/.test(saved) ? '1' : 'not set'}`)
+    const shell = (command: string) => run(['powershell', '-NoProfile', '-NonInteractive', '-Command', command]).catch(() => '')
+    const apps = await shell('Get-Process claude -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -Unique')
+    out.push(`Claude running from: ${apps ? apps.split(/\r?\n/).join(' ; ') : 'not found'}`)
+    const packs = await shell('Get-AppxPackage *Claude* | ForEach-Object { $_.PackageFullName }')
+    out.push(`Installed as a Windows package: ${packs ? packs.split(/\r?\n/).join(' ; ') : 'no'}`)
+  }
+  let count = 0
+  for (const dir of host.userData) {
+    const slot = join(dir, ...SLOT)
+    const has = await hasOurs($, slot)
+    const used = await $.fs.exists(join(dir, 'Local State')).catch(() => false)
+    let worn = ''
+    try {
+      worn = String(JSON.parse(String(await $.fs.read(join(slot, 'theme.json')))).id ?? 'Claude\'s own')
+    } catch {}
+    if (has) count++
+    out.push(`Data folder: ${dir}`)
+    out.push(`  used by Claude Desktop (holds Local State): ${used ? 'yes' : 'no'}; extension: ${has ? 'installed' : 'missing'}${worn ? `; theme written: ${worn}` : ''}`)
+  }
+  out.push('')
+  if (!count) out.push('Verdict: the extension is not installed. Type /themes and press Install extension.')
+  else if (count < host.userData.length) out.push('Verdict: a data folder has no extension yet. Type /themes once, which copies it there, then restart Claude Desktop.')
+  else if (profile !== '1') out.push(`Verdict: the extension is in place, but Claude Desktop was started without REACT_PROFILE=1. Quit it fully (${QUIT[host.os]}) and open it again. Still the same? ${BY_HAND[host.os]}.`)
+  else out.push('Verdict: the extension is in every data folder and REACT_PROFILE=1 reached this session. If no theme shows, this version of Claude Desktop does not load the extension from here; the lines above say which install it is.')
+  return out.join('\n')
 }
 
 // "+ Make your own": the make-theme skill's opening line in the prompt box, never over a draft the person is writing
@@ -308,9 +404,10 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     // (not /theme: Claude Code has its own)
     await $.command.register({ name: 'themes', description: 'Pick a theme for Claude Desktop' })
+    await $.command.register({ name: 'themes-doctor', description: 'Check why the themes do not show on Claude Desktop' })
     try {
       await loadMine($).catch(() => {})
-      const dir = await slot($)
+      const [dir] = await installed($, true)
       const saved = dir ? JSON.parse(String(await $.fs.read(join(dir, 'theme.json')))) : {}
       await update($, current, () => (typeof saved.id === 'string' ? saved.id : 'claude'))
       await update($, motion, () => (Object.hasOwn(MOTIONS, saved.motion) ? saved.motion : LOOK.motion))
@@ -335,6 +432,8 @@ export const register: Register = on => {
     }
     return { text: open ? 'Theme strip opened above the prompt.' : 'Theme strip closed.' }
   })
+
+  on('command.run', { command: 'themes-doctor' }, async $ => ({ text: await doctor($).catch(err => `themes-for-claude doctor failed: ${String(err)}`) }))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey || !(await read($, isStripOpen))) return next(e)
@@ -431,6 +530,7 @@ export const register: Register = on => {
           <Box key="footer" flexDirection="row" justifyContent="flex-end">{removeButton}</Box>
         ) : null}
         {look}
+        {stage === 'ready' ? <Text key="doctor" dimColor>No theme showing? Type /themes-doctor to check why.</Text> : null}
         {stage === 'ready' ? (
           <Box key="tiles" flexDirection="row" flexWrap="wrap" gap={1}>
             {shown.map(tileOf)}

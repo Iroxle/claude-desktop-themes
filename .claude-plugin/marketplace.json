@@ -1,6 +1,9 @@
 {
-  "name": "claude-desktop-themes",
-  "owner": { "name": "0toshigami", "url": "https://github.com/0toshigami/claude-desktop-themes" },
+  "name": "iroxle-desktop-themes",
+  "owner": {
+    "name": "Iroxle",
+    "url": "https://github.com/Iroxle/claude-desktop-themes"
+  },
   "description": "Themes and live ASCII wallpapers for Claude Desktop",
   "plugins": [
     {
@@ -8,7 +11,12 @@
       "source": "./",
       "description": "Themes and live ASCII wallpapers for Claude Desktop, picked with /themes",
       "category": "appearance",
-      "tags": ["themes", "wallpaper", "ascii", "claude-desktop"]
+      "tags": [
+        "themes",
+        "wallpaper",
+        "ascii",
+        "claude-desktop"
+      ]
     }
   ]
 }

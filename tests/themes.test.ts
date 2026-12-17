@@ -1,3 +1,4 @@
+import type { On } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 
 import { fileOf, withoutOurs } from '../hooks/register'
@@ -88,25 +89,50 @@ test('the strip above the prompt shows only once opened, a button per theme, and
   await after.unmount()
 })
 
-test('on Windows the strip installs into the Claude-Data folder in use, else into %APPDATA%\\Claude', async ($, on) => {
-  on('ui.render', { component: 'AbovePrompt' }, ($, e) => $.ui.resolve(e).Box({}))
-  const id = 'extensions\\fmkadmapgofadopljbjfkapdkoienihi'
-  const data = 'C:\\Local\\Claude-Data'
-  let inUse = true // whether Claude-Data\claude_x holds Local State
+// (run off Windows, the engine hands these hooks C:\x as <cwd>/C:\x)
+const win = (p: string) => p.slice(Math.max(0, p.search(/[A-Za-z]:\\/)))
+const ID = 'extensions\\fmkadmapgofadopljbjfkapdkoienihi'
+const OK = { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
+
+// A Windows disk: three places Claude Desktop may keep its data, of which `used` hold Local State
+const windows = (on: On, used: Set<string>, env: Record<string, string> = {}) => {
   const disk = new Map<string, string>()
-  on('env.get', ($, e) => ({ value: ({ APPDATA: 'C:\\Roaming', LOCALAPPDATA: 'C:\\Local' } as Record<string, string>)[e.name] }))
-  on('fs.exists', ($, e) => ({ value: e.path === data || (inUse && e.path === `${data}\\claude_x\\Local State`) || disk.has(e.path) }))
-  on('fs.list', ($, e) => ({ value: e.path === data ? [{ kind: 'directory', name: 'claude_x', size: 0, mtimeMs: 0 }] : [] }))
-  on('fs.write', ($, e) => { disk.set(e.path, e.text); return { value: undefined } })
+  const folders: Record<string, string[]> = {
+    'C:\\Local\\Claude-Data': ['claude_x'],
+    'C:\\Local\\Packages': ['Claude_abc', 'Microsoft.Other'],
+  }
+  on('env.get', ($, e) => ({ value: ({ APPDATA: 'C:\\Roaming', LOCALAPPDATA: 'C:\\Local', ...env } as Record<string, string>)[e.name] }))
+  on('fs.exists', ($, e) => {
+    const path = win(e.path)
+    return { value: path in folders || [...used].some(u => path === `${u}\\Local State`) || disk.has(path) }
+  })
+  on('fs.list', ($, e) => {
+    const path = win(e.path)
+    const entry = (kind: 'dir' | 'file', name: string, mtimeMs: number) => ({ kind, name, size: 0, mtimeMs, isLink: false })
+    if (folders[path]) return { value: folders[path].map(name => entry('dir', name, 0)) }
+    return { value: used.has(path) ? [entry('file', 'Local State', path.includes('Packages') ? 2 : 1)] : [] }
+  })
+  on('fs.write', ($, e) => { disk.set(win(e.path), e.text); return { value: undefined } })
   on('fs.read', ($, e) => {
-    if (disk.has(e.path)) return { value: disk.get(e.path)! }
+    if (disk.has(win(e.path))) return { value: disk.get(win(e.path))! }
     const path = e.path.replaceAll('\\', '/') // (the mod's own files come as the engine spells them)
     if (path.endsWith('/extension/manifest.json'))
       return { value: '{"content_scripts":[{"js":["theme.js"]}],"web_accessible_resources":[{"resources":["theme.json"]}]}' }
-    if (path.includes('/extension/src/')) return { value: '' }
+    if (path.includes('/extension/src/') || path.includes('/themes/')) return { value: '' }
     throw new Error('ENOENT')
   })
-  on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('ui.toast', () => ({ value: undefined }))
+  return disk
+}
+const ROAMING = 'C:\\Roaming\\Claude'
+const DATA = 'C:\\Local\\Claude-Data\\claude_x'
+const PACKAGE = 'C:\\Local\\Packages\\Claude_abc\\LocalCache\\Roaming\\Claude'
+
+test('on Windows the extension goes into every data folder Claude Desktop has used, else into %APPDATA%\\Claude', async ($, on) => {
+  on('ui.render', { component: 'AbovePrompt' }, ($, e) => $.ui.resolve(e).Box({}))
+  const used = new Set([DATA, PACKAGE])
+  const disk = windows(on, used)
+  on('process.run', () => ({ value: OK }))
   const props = { hasSurvey: false, isWorking: false, maxRows: 40, columns: 100 }
   const install = async () => {
     const ui = await $.ui.mount({ plugin: 'themes-for-claude', surface: 'desktop', component: 'AbovePrompt', props })
@@ -116,13 +142,63 @@ test('on Windows the strip installs into the Claude-Data folder in use, else int
 
   await $.command.run({ command: 'themes' })
   await install()
-  expect(disk.has(`${data}\\claude_x\\${id}\\theme.js`)).toBe(true)
-  inUse = false
+  expect(disk.has(`${DATA}\\${ID}\\theme.js`)).toBe(true)
+  expect(disk.has(`${PACKAGE}\\${ID}\\theme.js`)).toBe(true)
+  // (a folder Claude Desktop never wrote to is left alone)
+  expect(disk.has(`${ROAMING}\\${ID}\\theme.js`)).toBe(false)
+  used.clear()
+  disk.clear()
   // (closed and opened again: the check sees no extension in the other folder, so Install is back)
   await $.command.run({ command: 'themes' })
   await $.command.run({ command: 'themes' })
   await install()
-  expect(disk.has(`C:\\Roaming\\Claude\\${id}\\theme.js`)).toBe(true)
+  expect(disk.has(`${ROAMING}\\${ID}\\theme.js`)).toBe(true)
+})
+
+test('on Windows a data folder that comes after the install gets the extension, and a theme is written to each', async ($, on) => {
+  on('ui.render', { component: 'AbovePrompt' }, ($, e) => $.ui.resolve(e).Box({}))
+  const used = new Set([DATA])
+  const disk = windows(on, used, { REACT_PROFILE: '1' })
+  on('process.run', () => ({ value: OK }))
+  disk.set(`${DATA}\\${ID}\\manifest.json`, '{"content_scripts":[{"js":["theme.js"]}]}')
+  used.add(PACKAGE)
+  await $.command.run({ command: 'themes' })
+  expect(disk.get(`${PACKAGE}\\${ID}\\manifest.json`)).toMatch(/"theme\.js"/)
+  expect(disk.has(`${PACKAGE}\\${ID}\\theme.js`)).toBe(true)
+  const ui = await $.ui.mount({ plugin: 'themes-for-claude', surface: 'desktop', component: 'AbovePrompt',
+    props: { hasSurvey: false, isWorking: false, maxRows: 40, columns: 100 } })
+  await ui.press({ key: 'tab-live' })
+  await ui.press({ key: 'use-clawd' })
+  await ui.unmount()
+  expect(JSON.parse(disk.get(`${DATA}\\${ID}\\theme.json`)!).id).toBe('clawd')
+  expect(JSON.parse(disk.get(`${PACKAGE}\\${ID}\\theme.json`)!).id).toBe('clawd')
+})
+
+test('the doctor names each data folder and says what is missing', async ($, on) => {
+  const used = new Set([DATA, PACKAGE])
+  const disk = windows(on, used)
+  const runs: string[][] = []
+  on('process.run', ($, e) => {
+    runs.push([...e.argv])
+    return { value: { ...OK, stdout: e.argv[0] === 'reg' ? '    REACT_PROFILE    REG_SZ    1\r\n' : '' } }
+  })
+  const none = (await $.command.run({ command: 'themes-doctor' })) as { text: string }
+  expect(none.text).toContain(`Data folder: ${PACKAGE}`)
+  expect(none.text).toContain(`Data folder: ${DATA}`)
+  expect(none.text).toContain('REACT_PROFILE in this session: not set')
+  expect(none.text).toContain('REACT_PROFILE saved for your Windows account: 1')
+  expect(none.text).toMatch(/Verdict: the extension is not installed/)
+  disk.set(`${DATA}\\${ID}\\manifest.json`, '{"content_scripts":[{"js":["theme.js"]}]}')
+  disk.set(`${DATA}\\${ID}\\theme.json`, '{"id":"clawd"}')
+  const half = (await $.command.run({ command: 'themes-doctor' })) as { text: string }
+  expect(half.text).toMatch(/extension: installed; theme written: clawd/)
+  expect(half.text).toMatch(/Verdict: a data folder has no extension yet/)
+  disk.set(`${PACKAGE}\\${ID}\\manifest.json`, '{"content_scripts":[{"js":["theme.js"]}]}')
+  const whole = (await $.command.run({ command: 'themes-doctor' })) as { text: string }
+  expect(whole.text).toMatch(/Verdict: the extension is in place, but Claude Desktop was started without REACT_PROFILE=1/)
+  // (it only looks: nothing is written and nothing but queries run)
+  expect([...disk.keys()].some(k => k.endsWith('theme.js'))).toBe(false)
+  expect(runs.every(r => r[0] === 'reg' ? r[1] === 'query' : r[0] === 'powershell')).toBe(true)
 })
 
 test('on Windows removing clears REACT_PROFILE with setx and reg delete, and says so when setx fails', async ($, on) => {
@@ -183,7 +259,7 @@ test('a permission prompt marks the theme as waiting', async ($, on) => {
   on('fs.exists', () => ({ value: false }))
   let worn: Record<string, unknown> = {}
   on('fs.write', ($, e) => {
-    if (e.path === event) events.push(JSON.parse(e.text))
+    if (win(e.path) === event) events.push(JSON.parse(e.text))
     if (e.path.endsWith('theme.json')) worn = JSON.parse(e.text)
     return { value: undefined }
   })

@@ -2,6 +2,9 @@
 
 Themes for Claude Desktop, applied live. Pick one from a strip above the prompt with `/themes`.
 
+> **A fork.** This is [0toshigami/claude-desktop-themes](https://github.com/0toshigami/claude-desktop-themes)
+> 0.8.0 (MIT, Copyright (c) 2026 0toshigami) with changes for Windows; see [What this fork changes](#what-this-fork-changes).
+
 [![Switching themes with /themes in Claude Desktop](https://github.com/user-attachments/assets/0942815f-1ba0-4f46-9720-844bc9de81c1)](https://github.com/user-attachments/assets/0942815f-1ba0-4f46-9720-844bc9de81c1)
 
 ## Live ASCII wallpapers
@@ -46,13 +49,15 @@ belong to Anthropic.
 
 ## Install
 
+If the original plugin is installed, uninstall it first (see [Uninstall](#uninstall)): both answer `/themes`.
+
 In Claude Desktop: open **Settings → Plugins**, press **Add → Add marketplace**, enter
-`https://github.com/0toshigami/claude-desktop-themes.git`, then install **themes-for-claude** from it.
+`https://github.com/Iroxle/claude-desktop-themes.git`, then install **themes-for-claude** from it.
 
 Or, at the prompt of a Claude Code terminal session:
 
 ```
-/plugin install themes-for-claude --marketplace 0toshigami/claude-desktop-themes
+/plugin install themes-for-claude --marketplace Iroxle/claude-desktop-themes
 ```
 
 Answer `y` to add the marketplace, then pick a scope.
@@ -60,8 +65,11 @@ Answer `y` to add the marketplace, then pick a scope.
 From a shell:
 
 ```bash
-claude plugin install themes-for-claude --marketplace 0toshigami/claude-desktop-themes
+claude plugin install themes-for-claude --marketplace Iroxle/claude-desktop-themes
 ```
+
+While this repository is private, the computer has to be signed in to GitHub for git (for example with
+`gh auth login`), or the marketplace cannot be fetched.
 
 ## First use
 
@@ -81,6 +89,28 @@ claude plugin install themes-for-claude --marketplace 0toshigami/claude-desktop-
 4. Quit Claude Desktop fully (Windows: also from the system tray; macOS: Cmd+Q) and open it again.
 5. Type `/themes` again and press a theme's name to put it on. Press **Claude** to go back to Claude's own colors.
 
+## No theme showing?
+
+Type `/themes-doctor`. It changes nothing and lists what it finds on this computer: each folder Claude Desktop may
+keep its data in, whether the extension is in it, which theme was written there, whether `REACT_PROFILE=1` is set
+for your account and reached this session, and where Claude is running from. Its last line says what to do.
+
+## What this fork changes
+
+- **Every data folder on Windows.** Claude Desktop keeps its data in `%APPDATA%\Claude`, in
+  `%LOCALAPPDATA%\Claude-Data\<id>`, or, for a Store or MSIX install, under
+  `%LOCALAPPDATA%\Packages\<package>\LocalCache`. The original picked one of the first two and could pick a folder
+  Claude Desktop does not read, which leaves `/themes` looking ready while nothing is painted. The fork installs the
+  extension into every folder Claude Desktop has used, writes the chosen theme to each, and removes it from each.
+- **A folder that comes later.** If an update moves Claude Desktop's data, `/themes` copies the extension into the
+  new folder.
+- **`/themes-doctor`**, above.
+- **Tests that run on any system**, with the Windows ones no longer needing Windows.
+
+Not changed: how the themes are painted. The extension still sits in the React DevTools slot, which Claude Desktop
+loads when `REACT_PROFILE=1`. If a version of Claude Desktop stops loading that slot, no theme shows, and
+`/themes-doctor` says so.
+
 ## Your own themes
 
 - **Simple themes** go into `%USERPROFILE%\.claude\themes-for-claude\` (macOS: `~/.claude/themes-for-claude/`) as
@@ -95,13 +125,14 @@ Uninstalling the plugin removes only its commands. The extension in Claude Deskt
 remove it first:
 
 1. Type `/themes` and press **Remove extension** at the bottom of the strip, then **Remove**. It takes the mod's files and entries out of
-   `fmkadmapgofadopljbjfkapdkoienihi` in Claude Desktop's `extensions` folder. If no other mod uses that folder, it
+   `fmkadmapgofadopljbjfkapdkoienihi` in the `extensions` folder of each of Claude Desktop's data folders. If no other mod uses that folder, it
    also removes the folder and the `REACT_PROFILE` variable (on macOS, the LaunchAgent too). If another mod uses the
    folder, it keeps both.
 2. Restart Claude Desktop.
 3. Uninstall the plugin: in **Settings → Plugins**, or with `claude plugin uninstall themes-for-claude`.
 4. Optional: remove the marketplace too, which deletes its copy in `%USERPROFILE%\.claude\plugins\marketplaces`. Use
-   **Settings → Plugins → Add → Manage marketplaces**, or `claude plugin marketplace remove claude-desktop-themes`.
+   **Settings → Plugins → Add → Manage marketplaces**, or `claude plugin marketplace remove iroxle-desktop-themes`
+   (`claude-desktop-themes` for the original's).
 
 Your own themes in `%USERPROFILE%\.claude\themes-for-claude\` (macOS: `~/.claude/themes-for-claude/`) stay. Delete
 that folder if you do not want them.
@@ -144,4 +175,4 @@ for this mod.
 
 ## License
 
-MIT
+MIT. Copyright (c) 2026 0toshigami; the fork's changes are under the same license.
