@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { liveScene } from '../hooks/register'
 import { THEMES } from '../hooks/themes'
 
 test('every scene and every small picture is one the app takes', async $ => {
@@ -57,4 +58,24 @@ test('the strip opens with /themes, wears the wallpaper picked and keeps the cho
   expect(kept.get('current')).toBe('off')
   await ui.press({ key: 'close' })
   await ui.unmount()
+})
+
+test('liveScene fades in only fresh, quickens when busy, and flashes on error', () => {
+  const scene = THEMES.find(t => t.id === 'clawd')!.scene
+  // fresh: the intro veil fade stays, the veil opacity is set
+  const intro = liveScene(scene, 0.3, true, false, false)
+  expect(intro).toMatch(/animation:veil/)
+  expect(intro).toMatch(/id="veil"[^>]*opacity="0.3"/)
+  // live update: no replayed fade
+  expect(liveScene(scene, 0.3, false, false, false)).not.toMatch(/animation:veil/)
+  // busy: durations are scaled down (quicker). Take a reference duration from the live (veil-stripped) scene.
+  const live = liveScene(scene, 0.3, false, false, false)
+  const calmDur = (live.match(/(\d+(?:\.\d+)?)s\b/) ?? ['', '0'])[1]
+  const busy = liveScene(scene, 0.3, false, true, false)
+  expect(busy).toContain(`${(Number(calmDur) * 0.55).toFixed(3)}s`)
+  expect(busy).not.toBe(live)
+  // flash: the error overlay is added once
+  const flash = liveScene(scene, 0.3, false, true, true)
+  expect(flash).toContain('id="err-g"')
+  expect((flash.match(/<style>/g) ?? []).length).toBe(1)
 })

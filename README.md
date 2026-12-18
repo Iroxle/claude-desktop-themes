@@ -43,6 +43,8 @@ While this repository is private, the computer has to be signed in to GitHub for
 - **Sidebar** makes the left sidebar and the app's other raised panels see-through, so the scene shows under them.
   It is marked as a test: it asks the app to honor a half-transparent panel color, which some builds ignore, and if
   it hides the scene or makes text hard to read, set it back to "Solid".
+- **Live** makes the scene quicken while Claude works and flash a red vignette on an error; set it to "Calm" to
+  hold the scene at one pace.
 - Your choice is saved and applies to later sessions too.
 
 Each wallpaper brings a matching color palette for the app, so the sidebar, buttons and menus follow it too.

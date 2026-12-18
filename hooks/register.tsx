@@ -17,6 +17,43 @@ const isDressed = atom({ plugin: 'ascii-wallpapers', key: 'isDressed' } as const
 // them. Off by default: the app's glass hid whole scenes on some builds, and this asks the same of the app a
 // different way, so the person turns it on and keeps it only if it works for them.
 const isSeeThrough = atom({ plugin: 'ascii-wallpapers', key: 'isSeeThrough' } as const, false)
+// whether the scene quickens while Claude works and flashes on an error
+const isReactive = atom({ plugin: 'ascii-wallpapers', key: 'isReactive' } as const, true)
+
+// How the scene is drawn right now, kept in the module since the backdrop reads it as it draws: 'busy' while a
+// turn runs (its animations sped up), 'flash' for one error pulse, 'idle' at rest. A reload starts it at rest.
+let pace: 'idle' | 'busy' = 'idle'
+let flashPending = false
+let lastDrawn = ''
+
+// A red vignette that pulses once, added over the scene on an error.
+const ERROR_KEYFRAMES = '.err{animation:err 1.3s ease-out}@keyframes err{0%{opacity:0}16%{opacity:.6}100%{opacity:0}}'
+const ERROR_OVERLAY = '<radialGradient id="err-g"><stop offset="52%" stop-color="#ff3b30" stop-opacity="0"/>'
+  + '<stop offset="100%" stop-color="#ff3b30" stop-opacity="1"/></radialGradient>'
+  + '<rect class="err" width="100%" height="100%" fill="url(#err-g)" opacity="0"/>'
+
+// The scene as it should show now: the veil at its strength, the intro fade only on a fresh scene, the animations
+// quickened while busy, and an error pulse when one is pending.
+export const liveScene = (scene: string, strength: number, intro: boolean, busy: boolean, flash: boolean) => {
+  let svg = scene.replace(/(<rect id="veil"[^>]*opacity=")0(")/, `$1${strength}$2`)
+
+  if (!intro) {
+    // (do not replay the one-second fade from the page color on a live update mid-session)
+    svg = svg.replace(/\.veil\{animation:veil [^}]*\}/, '')
+  }
+
+  if (busy) {
+    // (quicken only the time values inside the stylesheet, so every animation runs about 1.8x faster together)
+    svg = svg.replace(/<style>([\s\S]*?)<\/style>/, (_m: string, css: string) =>
+      `<style>${css.replace(/(\d+(?:\.\d+)?)s\b/g, (_s: string, n: string) => `${(Number(n) * 0.55).toFixed(3)}s`)}</style>`)
+  }
+
+  if (flash) {
+    svg = svg.replace('</style>', `${ERROR_KEYFRAMES}</style>`).replace('</svg>', `${ERROR_OVERLAY}</svg>`)
+  }
+
+  return svg
+}
 // the surface grays the app paints its panels and sidebar with; gray-0 is the page, which already shows the scene
 const PANEL_GRAYS = ['gray-10', 'gray-20', 'gray-30', 'gray-40', 'gray-50', 'gray-60', 'gray-70', 'gray-80', 'gray-90', 'gray-100', 'gray-150', 'gray-200']
 const FIRST = 'clawd'
@@ -159,6 +196,16 @@ const seeThrough = async ($: EngineInterface, value: boolean) => {
   }
 }
 
+const react = async ($: EngineInterface, value: boolean) => {
+  await update($, isReactive, () => value)
+  await $.store.set('isReactive', value)
+
+  if (!value) {
+    pace = 'idle'
+  }
+  $.ui.invalidate('ui.render')
+}
+
 const shade = async ($: EngineInterface, value: number) => {
   await update($, veil, () => value)
   await $.store.set('veil', value)
@@ -195,6 +242,10 @@ export const register: Register = on => {
       await update($, isSeeThrough, () => true)
     }
 
+    if ((await $.store.get('isReactive').catch(() => undefined)) === false) {
+      await update($, isReactive, () => false)
+    }
+
     if (id !== 'off') {
       await wear($, id)
     }
@@ -222,12 +273,47 @@ export const register: Register = on => {
       return next(e)
     }
     const strength = await read($, veil)
+    const reactive = await read($, isReactive)
     const { Svg } = $.ui.resolve(e)
-    // (the scene ends in a sheet of the page color, unseen until it is given a strength)
-    const source = t.scene.replace(/(<rect id="veil"[^>]*opacity=")0(")/, `$1${strength}$2`)
+    const intro = lastDrawn !== e.props.scene
+
+    lastDrawn = e.props.scene
+    const flash = flashPending
+
+    flashPending = false
+    const source = liveScene(t.scene, strength, intro, reactive && pace === 'busy', reactive && flash)
 
     return <Svg source={source} alt={t.tagline} />
   })
+
+  on('turn.start', async ($, e, next) => {
+    if (e.agentId === undefined && (await read($, isReactive)) && (await read($, current)) !== 'off') {
+      pace = 'busy'
+      $.ui.invalidate('ui.render')
+    }
+
+    return next(e)
+  })
+
+  on('turn.complete', async ($, e, next) => {
+    if (e.agentId === undefined && pace !== 'idle') {
+      pace = 'idle'
+      $.ui.invalidate('ui.render')
+    }
+
+    return next(e)
+  })
+
+  on('tool.call', async ($, e, next) => {
+    const result = await next(e)
+
+    if (result.isError && (await read($, isReactive)) && (await read($, current)) !== 'off') {
+      flashPending = true
+      $.ui.invalidate('ui.render')
+    }
+
+    return result
+  }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey || !(await read($, isStripOpen))) {
@@ -280,6 +366,13 @@ export const register: Register = on => {
               value={dressed ? 'cards' : 'plain'}
               options={[{ value: 'cards', label: 'Themed cards' }, { value: 'plain', label: 'Plain' }]}
               onSelect={v => dress($, v === 'cards')}
+            />
+            <Select
+              key="react"
+              label="Live"
+              value={(await read($, isReactive)) ? 'on' : 'off'}
+              options={[{ value: 'on', label: 'Reacts to Claude' }, { value: 'off', label: 'Calm' }]}
+              onSelect={v => react($, v === 'on')}
             />
             <Select
               key="panels"
